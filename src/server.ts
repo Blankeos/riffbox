@@ -75,8 +75,7 @@ function loadAudioFrom(dir: string, name: string): Uint8Array | null {
   }
 }
 
-function renderToWav(project: RiffProject, sampleRate: number): Uint8Array {
-  const dir = currentDir;
+function renderToWav(dir: string, project: RiffProject, sampleRate: number): Uint8Array {
   const audio = renderProject(project, {
     sampleRate,
     loadAudio: (name) => loadAudioFrom(dir, name),
@@ -84,12 +83,8 @@ function renderToWav(project: RiffProject, sampleRate: number): Uint8Array {
   return encodeWav([audio.left, audio.right], audio.sampleRate);
 }
 
-// The server instance serves one song directory; set on startup.
-let currentDir = process.cwd();
-
 export function startServer(opts: ServerOptions = {}) {
   const dir = songDir(opts.dir);
-  currentDir = dir;
   if (!existsSync(songPath(dir))) {
     throw new Error(`No song.json in ${dir}. Run \`riffbox init\` first.`);
   }
@@ -357,7 +352,7 @@ export function startServer(opts: ServerOptions = {}) {
       if (method === "POST" && path === "/api/playback") {
         const body = await req.json();
         const project = normalizeProject(body);
-        const wav = renderToWav(project, 32000);
+        const wav = renderToWav(dir, project, 32000);
         return new Response(wav, {
           headers: {
             "Content-Type": "audio/wav",
