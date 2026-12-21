@@ -1,0 +1,1670 @@
+{
+  "version": 1,
+  "name": "Midnight Circuit",
+  "bpm": 100,
+  "beatsPerBar": 4,
+  "bars": 8,
+  "key": "D minor",
+  "swing": 0.12,
+  "master": {
+    "volume": 0.9,
+    "space": 0.22
+  },
+  "tracks": [
+    {
+      "id": "drums",
+      "name": "Drums",
+      "kind": "drums",
+      "color": "#ffb454",
+      "volume": 0.92,
+      "pan": 0,
+      "notes": [
+        {
+          "id": "k-36-0",
+          "pitch": 36,
+          "start": 0,
+          "length": 0.25,
+          "velocity": 0.95
+        },
+        {
+          "id": "k-36-1.5",
+          "pitch": 36,
+          "start": 1.5,
+          "length": 0.25,
+          "velocity": 0.8
+        },
+        {
+          "id": "k-36-2.75",
+          "pitch": 36,
+          "start": 2.75,
+          "length": 0.25,
+          "velocity": 0.88
+        },
+        {
+          "id": "s-38-1",
+          "pitch": 38,
+          "start": 1,
+          "length": 0.25,
+          "velocity": 0.78
+        },
+        {
+          "id": "s-38-3",
+          "pitch": 38,
+          "start": 3,
+          "length": 0.25,
+          "velocity": 0.78
+        },
+        {
+          "id": "crash-49-0",
+          "pitch": 49,
+          "start": 0,
+          "length": 0.25,
+          "velocity": 0.55
+        },
+        {
+          "id": "h-42-0",
+          "pitch": 42,
+          "start": 0,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-0.5",
+          "pitch": 42,
+          "start": 0.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-1",
+          "pitch": 42,
+          "start": 1,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-1.5",
+          "pitch": 42,
+          "start": 1.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-2",
+          "pitch": 42,
+          "start": 2,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-2.5",
+          "pitch": 42,
+          "start": 2.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-3",
+          "pitch": 42,
+          "start": 3,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "oh-46-3.5",
+          "pitch": 46,
+          "start": 3.5,
+          "length": 0.25,
+          "velocity": 0.46
+        },
+        {
+          "id": "k-36-4",
+          "pitch": 36,
+          "start": 4,
+          "length": 0.25,
+          "velocity": 0.95
+        },
+        {
+          "id": "k-36-5.5",
+          "pitch": 36,
+          "start": 5.5,
+          "length": 0.25,
+          "velocity": 0.8
+        },
+        {
+          "id": "k-36-6.75",
+          "pitch": 36,
+          "start": 6.75,
+          "length": 0.25,
+          "velocity": 0.88
+        },
+        {
+          "id": "k-36-7.5",
+          "pitch": 36,
+          "start": 7.5,
+          "length": 0.25,
+          "velocity": 0.65
+        },
+        {
+          "id": "s-38-5",
+          "pitch": 38,
+          "start": 5,
+          "length": 0.25,
+          "velocity": 0.78
+        },
+        {
+          "id": "s-38-7",
+          "pitch": 38,
+          "start": 7,
+          "length": 0.25,
+          "velocity": 0.78
+        },
+        {
+          "id": "clap-39-7",
+          "pitch": 39,
+          "start": 7,
+          "length": 0.25,
+          "velocity": 0.45
+        },
+        {
+          "id": "h-42-4",
+          "pitch": 42,
+          "start": 4,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-4.5",
+          "pitch": 42,
+          "start": 4.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-5",
+          "pitch": 42,
+          "start": 5,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-5.5",
+          "pitch": 42,
+          "start": 5.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-6",
+          "pitch": 42,
+          "start": 6,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-6.5",
+          "pitch": 42,
+          "start": 6.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-7",
+          "pitch": 42,
+          "start": 7,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-7.5",
+          "pitch": 42,
+          "start": 7.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "k-36-8",
+          "pitch": 36,
+          "start": 8,
+          "length": 0.25,
+          "velocity": 0.95
+        },
+        {
+          "id": "k-36-9.5",
+          "pitch": 36,
+          "start": 9.5,
+          "length": 0.25,
+          "velocity": 0.8
+        },
+        {
+          "id": "k-36-10.75",
+          "pitch": 36,
+          "start": 10.75,
+          "length": 0.25,
+          "velocity": 0.88
+        },
+        {
+          "id": "s-38-9",
+          "pitch": 38,
+          "start": 9,
+          "length": 0.25,
+          "velocity": 0.78
+        },
+        {
+          "id": "s-38-11",
+          "pitch": 38,
+          "start": 11,
+          "length": 0.25,
+          "velocity": 0.78
+        },
+        {
+          "id": "h-42-8",
+          "pitch": 42,
+          "start": 8,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-8.5",
+          "pitch": 42,
+          "start": 8.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-9",
+          "pitch": 42,
+          "start": 9,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-9.5",
+          "pitch": 42,
+          "start": 9.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-10",
+          "pitch": 42,
+          "start": 10,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-10.5",
+          "pitch": 42,
+          "start": 10.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-11",
+          "pitch": 42,
+          "start": 11,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "oh-46-11.5",
+          "pitch": 46,
+          "start": 11.5,
+          "length": 0.25,
+          "velocity": 0.46
+        },
+        {
+          "id": "k-36-12",
+          "pitch": 36,
+          "start": 12,
+          "length": 0.25,
+          "velocity": 0.95
+        },
+        {
+          "id": "k-36-13.5",
+          "pitch": 36,
+          "start": 13.5,
+          "length": 0.25,
+          "velocity": 0.8
+        },
+        {
+          "id": "k-36-14.75",
+          "pitch": 36,
+          "start": 14.75,
+          "length": 0.25,
+          "velocity": 0.88
+        },
+        {
+          "id": "k-36-15.5",
+          "pitch": 36,
+          "start": 15.5,
+          "length": 0.25,
+          "velocity": 0.65
+        },
+        {
+          "id": "s-38-13",
+          "pitch": 38,
+          "start": 13,
+          "length": 0.25,
+          "velocity": 0.78
+        },
+        {
+          "id": "s-38-15",
+          "pitch": 38,
+          "start": 15,
+          "length": 0.25,
+          "velocity": 0.78
+        },
+        {
+          "id": "s-38-15.75",
+          "pitch": 38,
+          "start": 15.75,
+          "length": 0.25,
+          "velocity": 0.55
+        },
+        {
+          "id": "clap-39-15",
+          "pitch": 39,
+          "start": 15,
+          "length": 0.25,
+          "velocity": 0.45
+        },
+        {
+          "id": "h-42-12",
+          "pitch": 42,
+          "start": 12,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-12.5",
+          "pitch": 42,
+          "start": 12.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-13",
+          "pitch": 42,
+          "start": 13,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-13.5",
+          "pitch": 42,
+          "start": 13.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-14",
+          "pitch": 42,
+          "start": 14,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-14.5",
+          "pitch": 42,
+          "start": 14.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-15",
+          "pitch": 42,
+          "start": 15,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-15.5",
+          "pitch": 42,
+          "start": 15.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "rim-37-14.25",
+          "pitch": 37,
+          "start": 14.25,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "k-36-16",
+          "pitch": 36,
+          "start": 16,
+          "length": 0.25,
+          "velocity": 0.95
+        },
+        {
+          "id": "k-36-17.5",
+          "pitch": 36,
+          "start": 17.5,
+          "length": 0.25,
+          "velocity": 0.8
+        },
+        {
+          "id": "k-36-18.75",
+          "pitch": 36,
+          "start": 18.75,
+          "length": 0.25,
+          "velocity": 0.88
+        },
+        {
+          "id": "s-38-17",
+          "pitch": 38,
+          "start": 17,
+          "length": 0.25,
+          "velocity": 0.78
+        },
+        {
+          "id": "s-38-19",
+          "pitch": 38,
+          "start": 19,
+          "length": 0.25,
+          "velocity": 0.78
+        },
+        {
+          "id": "crash-49-16",
+          "pitch": 49,
+          "start": 16,
+          "length": 0.25,
+          "velocity": 0.55
+        },
+        {
+          "id": "h-42-16",
+          "pitch": 42,
+          "start": 16,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-16.5",
+          "pitch": 42,
+          "start": 16.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-17",
+          "pitch": 42,
+          "start": 17,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-17.5",
+          "pitch": 42,
+          "start": 17.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-18",
+          "pitch": 42,
+          "start": 18,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-18.5",
+          "pitch": 42,
+          "start": 18.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-19",
+          "pitch": 42,
+          "start": 19,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "oh-46-19.5",
+          "pitch": 46,
+          "start": 19.5,
+          "length": 0.25,
+          "velocity": 0.46
+        },
+        {
+          "id": "k-36-20",
+          "pitch": 36,
+          "start": 20,
+          "length": 0.25,
+          "velocity": 0.95
+        },
+        {
+          "id": "k-36-21.5",
+          "pitch": 36,
+          "start": 21.5,
+          "length": 0.25,
+          "velocity": 0.8
+        },
+        {
+          "id": "k-36-22.75",
+          "pitch": 36,
+          "start": 22.75,
+          "length": 0.25,
+          "velocity": 0.88
+        },
+        {
+          "id": "k-36-23.5",
+          "pitch": 36,
+          "start": 23.5,
+          "length": 0.25,
+          "velocity": 0.65
+        },
+        {
+          "id": "s-38-21",
+          "pitch": 38,
+          "start": 21,
+          "length": 0.25,
+          "velocity": 0.78
+        },
+        {
+          "id": "s-38-23",
+          "pitch": 38,
+          "start": 23,
+          "length": 0.25,
+          "velocity": 0.78
+        },
+        {
+          "id": "clap-39-23",
+          "pitch": 39,
+          "start": 23,
+          "length": 0.25,
+          "velocity": 0.45
+        },
+        {
+          "id": "h-42-20",
+          "pitch": 42,
+          "start": 20,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-20.5",
+          "pitch": 42,
+          "start": 20.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-21",
+          "pitch": 42,
+          "start": 21,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-21.5",
+          "pitch": 42,
+          "start": 21.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-22",
+          "pitch": 42,
+          "start": 22,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-22.5",
+          "pitch": 42,
+          "start": 22.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-23",
+          "pitch": 42,
+          "start": 23,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-23.5",
+          "pitch": 42,
+          "start": 23.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "k-36-24",
+          "pitch": 36,
+          "start": 24,
+          "length": 0.25,
+          "velocity": 0.95
+        },
+        {
+          "id": "k-36-25.5",
+          "pitch": 36,
+          "start": 25.5,
+          "length": 0.25,
+          "velocity": 0.8
+        },
+        {
+          "id": "k-36-26.75",
+          "pitch": 36,
+          "start": 26.75,
+          "length": 0.25,
+          "velocity": 0.88
+        },
+        {
+          "id": "s-38-25",
+          "pitch": 38,
+          "start": 25,
+          "length": 0.25,
+          "velocity": 0.78
+        },
+        {
+          "id": "s-38-27",
+          "pitch": 38,
+          "start": 27,
+          "length": 0.25,
+          "velocity": 0.78
+        },
+        {
+          "id": "h-42-24",
+          "pitch": 42,
+          "start": 24,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-24.5",
+          "pitch": 42,
+          "start": 24.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-25",
+          "pitch": 42,
+          "start": 25,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-25.5",
+          "pitch": 42,
+          "start": 25.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-26",
+          "pitch": 42,
+          "start": 26,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-26.5",
+          "pitch": 42,
+          "start": 26.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-27",
+          "pitch": 42,
+          "start": 27,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "oh-46-27.5",
+          "pitch": 46,
+          "start": 27.5,
+          "length": 0.25,
+          "velocity": 0.46
+        },
+        {
+          "id": "k-36-28",
+          "pitch": 36,
+          "start": 28,
+          "length": 0.25,
+          "velocity": 0.95
+        },
+        {
+          "id": "k-36-29.5",
+          "pitch": 36,
+          "start": 29.5,
+          "length": 0.25,
+          "velocity": 0.8
+        },
+        {
+          "id": "k-36-30.75",
+          "pitch": 36,
+          "start": 30.75,
+          "length": 0.25,
+          "velocity": 0.88
+        },
+        {
+          "id": "k-36-31.5",
+          "pitch": 36,
+          "start": 31.5,
+          "length": 0.25,
+          "velocity": 0.65
+        },
+        {
+          "id": "s-38-29",
+          "pitch": 38,
+          "start": 29,
+          "length": 0.25,
+          "velocity": 0.78
+        },
+        {
+          "id": "s-38-31",
+          "pitch": 38,
+          "start": 31,
+          "length": 0.25,
+          "velocity": 0.78
+        },
+        {
+          "id": "s-38-31.75",
+          "pitch": 38,
+          "start": 31.75,
+          "length": 0.25,
+          "velocity": 0.55
+        },
+        {
+          "id": "clap-39-31",
+          "pitch": 39,
+          "start": 31,
+          "length": 0.25,
+          "velocity": 0.45
+        },
+        {
+          "id": "h-42-28",
+          "pitch": 42,
+          "start": 28,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-28.5",
+          "pitch": 42,
+          "start": 28.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-29",
+          "pitch": 42,
+          "start": 29,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-29.5",
+          "pitch": 42,
+          "start": 29.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-30",
+          "pitch": 42,
+          "start": 30,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-30.5",
+          "pitch": 42,
+          "start": 30.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "h-42-31",
+          "pitch": 42,
+          "start": 31,
+          "length": 0.25,
+          "velocity": 0.5
+        },
+        {
+          "id": "h-42-31.5",
+          "pitch": 42,
+          "start": 31.5,
+          "length": 0.25,
+          "velocity": 0.32
+        },
+        {
+          "id": "rim-37-30.25",
+          "pitch": 37,
+          "start": 30.25,
+          "length": 0.25,
+          "velocity": 0.5
+        }
+      ],
+      "instrument": "studio"
+    },
+    {
+      "id": "bass",
+      "name": "Bass",
+      "kind": "synth",
+      "color": "#6ee7b7",
+      "volume": 0.95,
+      "pan": 0,
+      "notes": [
+        {
+          "id": "b-38-0",
+          "pitch": 38,
+          "start": 0,
+          "length": 0.42,
+          "velocity": 0.9
+        },
+        {
+          "id": "b-38-0.75",
+          "pitch": 38,
+          "start": 0.75,
+          "length": 0.32,
+          "velocity": 0.72
+        },
+        {
+          "id": "b-38-1.5",
+          "pitch": 38,
+          "start": 1.5,
+          "length": 0.42,
+          "velocity": 0.82
+        },
+        {
+          "id": "b-50-2",
+          "pitch": 50,
+          "start": 2,
+          "length": 0.35,
+          "velocity": 0.78
+        },
+        {
+          "id": "b-38-2.75",
+          "pitch": 38,
+          "start": 2.75,
+          "length": 0.32,
+          "velocity": 0.74
+        },
+        {
+          "id": "b-45-3.25",
+          "pitch": 45,
+          "start": 3.25,
+          "length": 0.55,
+          "velocity": 0.7
+        },
+        {
+          "id": "b-34-4",
+          "pitch": 34,
+          "start": 4,
+          "length": 0.42,
+          "velocity": 0.9
+        },
+        {
+          "id": "b-34-4.75",
+          "pitch": 34,
+          "start": 4.75,
+          "length": 0.32,
+          "velocity": 0.72
+        },
+        {
+          "id": "b-34-5.5",
+          "pitch": 34,
+          "start": 5.5,
+          "length": 0.42,
+          "velocity": 0.82
+        },
+        {
+          "id": "b-46-6",
+          "pitch": 46,
+          "start": 6,
+          "length": 0.35,
+          "velocity": 0.78
+        },
+        {
+          "id": "b-34-6.75",
+          "pitch": 34,
+          "start": 6.75,
+          "length": 0.32,
+          "velocity": 0.74
+        },
+        {
+          "id": "b-41-7.25",
+          "pitch": 41,
+          "start": 7.25,
+          "length": 0.55,
+          "velocity": 0.7
+        },
+        {
+          "id": "b-41-8",
+          "pitch": 41,
+          "start": 8,
+          "length": 0.42,
+          "velocity": 0.9
+        },
+        {
+          "id": "b-41-8.75",
+          "pitch": 41,
+          "start": 8.75,
+          "length": 0.32,
+          "velocity": 0.72
+        },
+        {
+          "id": "b-41-9.5",
+          "pitch": 41,
+          "start": 9.5,
+          "length": 0.42,
+          "velocity": 0.82
+        },
+        {
+          "id": "b-53-10",
+          "pitch": 53,
+          "start": 10,
+          "length": 0.35,
+          "velocity": 0.78
+        },
+        {
+          "id": "b-41-10.75",
+          "pitch": 41,
+          "start": 10.75,
+          "length": 0.32,
+          "velocity": 0.74
+        },
+        {
+          "id": "b-48-11.25",
+          "pitch": 48,
+          "start": 11.25,
+          "length": 0.55,
+          "velocity": 0.7
+        },
+        {
+          "id": "b-36-12",
+          "pitch": 36,
+          "start": 12,
+          "length": 0.42,
+          "velocity": 0.9
+        },
+        {
+          "id": "b-36-12.75",
+          "pitch": 36,
+          "start": 12.75,
+          "length": 0.32,
+          "velocity": 0.72
+        },
+        {
+          "id": "b-36-13.5",
+          "pitch": 36,
+          "start": 13.5,
+          "length": 0.42,
+          "velocity": 0.82
+        },
+        {
+          "id": "b-48-14",
+          "pitch": 48,
+          "start": 14,
+          "length": 0.35,
+          "velocity": 0.78
+        },
+        {
+          "id": "b-36-14.75",
+          "pitch": 36,
+          "start": 14.75,
+          "length": 0.32,
+          "velocity": 0.74
+        },
+        {
+          "id": "b-43-15.25",
+          "pitch": 43,
+          "start": 15.25,
+          "length": 0.55,
+          "velocity": 0.7
+        },
+        {
+          "id": "b-38-16",
+          "pitch": 38,
+          "start": 16,
+          "length": 0.42,
+          "velocity": 0.9
+        },
+        {
+          "id": "b-38-16.75",
+          "pitch": 38,
+          "start": 16.75,
+          "length": 0.32,
+          "velocity": 0.72
+        },
+        {
+          "id": "b-38-17.5",
+          "pitch": 38,
+          "start": 17.5,
+          "length": 0.42,
+          "velocity": 0.82
+        },
+        {
+          "id": "b-50-18",
+          "pitch": 50,
+          "start": 18,
+          "length": 0.35,
+          "velocity": 0.78
+        },
+        {
+          "id": "b-38-18.75",
+          "pitch": 38,
+          "start": 18.75,
+          "length": 0.32,
+          "velocity": 0.74
+        },
+        {
+          "id": "b-45-19.25",
+          "pitch": 45,
+          "start": 19.25,
+          "length": 0.55,
+          "velocity": 0.7
+        },
+        {
+          "id": "b-34-20",
+          "pitch": 34,
+          "start": 20,
+          "length": 0.42,
+          "velocity": 0.9
+        },
+        {
+          "id": "b-34-20.75",
+          "pitch": 34,
+          "start": 20.75,
+          "length": 0.32,
+          "velocity": 0.72
+        },
+        {
+          "id": "b-34-21.5",
+          "pitch": 34,
+          "start": 21.5,
+          "length": 0.42,
+          "velocity": 0.82
+        },
+        {
+          "id": "b-46-22",
+          "pitch": 46,
+          "start": 22,
+          "length": 0.35,
+          "velocity": 0.78
+        },
+        {
+          "id": "b-34-22.75",
+          "pitch": 34,
+          "start": 22.75,
+          "length": 0.32,
+          "velocity": 0.74
+        },
+        {
+          "id": "b-41-23.25",
+          "pitch": 41,
+          "start": 23.25,
+          "length": 0.55,
+          "velocity": 0.7
+        },
+        {
+          "id": "b-41-24",
+          "pitch": 41,
+          "start": 24,
+          "length": 0.42,
+          "velocity": 0.9
+        },
+        {
+          "id": "b-41-24.75",
+          "pitch": 41,
+          "start": 24.75,
+          "length": 0.32,
+          "velocity": 0.72
+        },
+        {
+          "id": "b-41-25.5",
+          "pitch": 41,
+          "start": 25.5,
+          "length": 0.42,
+          "velocity": 0.82
+        },
+        {
+          "id": "b-53-26",
+          "pitch": 53,
+          "start": 26,
+          "length": 0.35,
+          "velocity": 0.78
+        },
+        {
+          "id": "b-41-26.75",
+          "pitch": 41,
+          "start": 26.75,
+          "length": 0.32,
+          "velocity": 0.74
+        },
+        {
+          "id": "b-48-27.25",
+          "pitch": 48,
+          "start": 27.25,
+          "length": 0.55,
+          "velocity": 0.7
+        },
+        {
+          "id": "b-36-28",
+          "pitch": 36,
+          "start": 28,
+          "length": 0.42,
+          "velocity": 0.9
+        },
+        {
+          "id": "b-36-28.75",
+          "pitch": 36,
+          "start": 28.75,
+          "length": 0.32,
+          "velocity": 0.72
+        },
+        {
+          "id": "b-36-29.5",
+          "pitch": 36,
+          "start": 29.5,
+          "length": 0.42,
+          "velocity": 0.82
+        },
+        {
+          "id": "b-48-30",
+          "pitch": 48,
+          "start": 30,
+          "length": 0.35,
+          "velocity": 0.78
+        },
+        {
+          "id": "b-36-30.75",
+          "pitch": 36,
+          "start": 30.75,
+          "length": 0.32,
+          "velocity": 0.74
+        },
+        {
+          "id": "b-43-31.25",
+          "pitch": 43,
+          "start": 31.25,
+          "length": 0.55,
+          "velocity": 0.7
+        }
+      ],
+      "instrument": "bass"
+    },
+    {
+      "id": "pad",
+      "name": "Pad",
+      "kind": "synth",
+      "color": "#c4b5fd",
+      "volume": 0.8,
+      "pan": -0.12,
+      "notes": [
+        {
+          "id": "p-62-0",
+          "pitch": 62,
+          "start": 0,
+          "length": 3.85,
+          "velocity": 0.55
+        },
+        {
+          "id": "p-65-0.02",
+          "pitch": 65,
+          "start": 0.02,
+          "length": 3.85,
+          "velocity": 0.59
+        },
+        {
+          "id": "p-69-0.04",
+          "pitch": 69,
+          "start": 0.04,
+          "length": 3.85,
+          "velocity": 0.63
+        },
+        {
+          "id": "p-58-4",
+          "pitch": 58,
+          "start": 4,
+          "length": 3.85,
+          "velocity": 0.55
+        },
+        {
+          "id": "p-62-4.02",
+          "pitch": 62,
+          "start": 4.02,
+          "length": 3.85,
+          "velocity": 0.59
+        },
+        {
+          "id": "p-65-4.04",
+          "pitch": 65,
+          "start": 4.04,
+          "length": 3.85,
+          "velocity": 0.63
+        },
+        {
+          "id": "p-57-8",
+          "pitch": 57,
+          "start": 8,
+          "length": 3.85,
+          "velocity": 0.55
+        },
+        {
+          "id": "p-60-8.02",
+          "pitch": 60,
+          "start": 8.02,
+          "length": 3.85,
+          "velocity": 0.59
+        },
+        {
+          "id": "p-65-8.04",
+          "pitch": 65,
+          "start": 8.04,
+          "length": 3.85,
+          "velocity": 0.63
+        },
+        {
+          "id": "p-55-12",
+          "pitch": 55,
+          "start": 12,
+          "length": 3.85,
+          "velocity": 0.55
+        },
+        {
+          "id": "p-60-12.02",
+          "pitch": 60,
+          "start": 12.02,
+          "length": 3.85,
+          "velocity": 0.59
+        },
+        {
+          "id": "p-64-12.04",
+          "pitch": 64,
+          "start": 12.04,
+          "length": 3.85,
+          "velocity": 0.63
+        },
+        {
+          "id": "p-62-16",
+          "pitch": 62,
+          "start": 16,
+          "length": 3.85,
+          "velocity": 0.55
+        },
+        {
+          "id": "p-65-16.02",
+          "pitch": 65,
+          "start": 16.02,
+          "length": 3.85,
+          "velocity": 0.59
+        },
+        {
+          "id": "p-69-16.04",
+          "pitch": 69,
+          "start": 16.04,
+          "length": 3.85,
+          "velocity": 0.63
+        },
+        {
+          "id": "p-58-20",
+          "pitch": 58,
+          "start": 20,
+          "length": 3.85,
+          "velocity": 0.55
+        },
+        {
+          "id": "p-62-20.02",
+          "pitch": 62,
+          "start": 20.02,
+          "length": 3.85,
+          "velocity": 0.59
+        },
+        {
+          "id": "p-65-20.04",
+          "pitch": 65,
+          "start": 20.04,
+          "length": 3.85,
+          "velocity": 0.63
+        },
+        {
+          "id": "p-57-24",
+          "pitch": 57,
+          "start": 24,
+          "length": 3.85,
+          "velocity": 0.55
+        },
+        {
+          "id": "p-60-24.02",
+          "pitch": 60,
+          "start": 24.02,
+          "length": 3.85,
+          "velocity": 0.59
+        },
+        {
+          "id": "p-65-24.04",
+          "pitch": 65,
+          "start": 24.04,
+          "length": 3.85,
+          "velocity": 0.63
+        },
+        {
+          "id": "p-55-28",
+          "pitch": 55,
+          "start": 28,
+          "length": 3.85,
+          "velocity": 0.55
+        },
+        {
+          "id": "p-60-28.02",
+          "pitch": 60,
+          "start": 28.02,
+          "length": 3.85,
+          "velocity": 0.59
+        },
+        {
+          "id": "p-64-28.04",
+          "pitch": 64,
+          "start": 28.04,
+          "length": 3.85,
+          "velocity": 0.63
+        }
+      ],
+      "instrument": "pad"
+    },
+    {
+      "id": "lead",
+      "name": "Pluck lead",
+      "kind": "synth",
+      "color": "#7dd3fc",
+      "volume": 0.85,
+      "pan": 0.16,
+      "notes": [
+        {
+          "id": "l-69-0",
+          "pitch": 69,
+          "start": 0,
+          "length": 0.9,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-65-1.25",
+          "pitch": 65,
+          "start": 1.25,
+          "length": 0.5,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-64-2",
+          "pitch": 64,
+          "start": 2,
+          "length": 0.6,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-62-2.75",
+          "pitch": 62,
+          "start": 2.75,
+          "length": 0.7,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-65-3.5",
+          "pitch": 65,
+          "start": 3.5,
+          "length": 0.4,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-67-4",
+          "pitch": 67,
+          "start": 4,
+          "length": 0.8,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-65-5",
+          "pitch": 65,
+          "start": 5,
+          "length": 0.5,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-62-5.75",
+          "pitch": 62,
+          "start": 5.75,
+          "length": 0.8,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-64-6.75",
+          "pitch": 64,
+          "start": 6.75,
+          "length": 0.5,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-65-7.25",
+          "pitch": 65,
+          "start": 7.25,
+          "length": 0.6,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-69-8",
+          "pitch": 69,
+          "start": 8,
+          "length": 0.7,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-72-8.75",
+          "pitch": 72,
+          "start": 8.75,
+          "length": 0.5,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-69-9.5",
+          "pitch": 69,
+          "start": 9.5,
+          "length": 0.6,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-65-10.25",
+          "pitch": 65,
+          "start": 10.25,
+          "length": 0.8,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-64-11.25",
+          "pitch": 64,
+          "start": 11.25,
+          "length": 0.5,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-67-12",
+          "pitch": 67,
+          "start": 12,
+          "length": 0.6,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-64-12.75",
+          "pitch": 64,
+          "start": 12.75,
+          "length": 0.5,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-65-13.5",
+          "pitch": 65,
+          "start": 13.5,
+          "length": 0.6,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-62-14.25",
+          "pitch": 62,
+          "start": 14.25,
+          "length": 0.7,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-64-15",
+          "pitch": 64,
+          "start": 15,
+          "length": 0.75,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-69-16",
+          "pitch": 69,
+          "start": 16,
+          "length": 0.9,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-65-17.25",
+          "pitch": 65,
+          "start": 17.25,
+          "length": 0.5,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-64-18",
+          "pitch": 64,
+          "start": 18,
+          "length": 0.6,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-62-18.75",
+          "pitch": 62,
+          "start": 18.75,
+          "length": 0.7,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-65-19.5",
+          "pitch": 65,
+          "start": 19.5,
+          "length": 0.4,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-67-20",
+          "pitch": 67,
+          "start": 20,
+          "length": 0.8,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-65-21",
+          "pitch": 65,
+          "start": 21,
+          "length": 0.5,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-62-21.75",
+          "pitch": 62,
+          "start": 21.75,
+          "length": 0.8,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-64-22.75",
+          "pitch": 64,
+          "start": 22.75,
+          "length": 0.5,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-65-23.25",
+          "pitch": 65,
+          "start": 23.25,
+          "length": 0.6,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-69-24",
+          "pitch": 69,
+          "start": 24,
+          "length": 0.7,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-72-24.75",
+          "pitch": 72,
+          "start": 24.75,
+          "length": 0.5,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-69-25.5",
+          "pitch": 69,
+          "start": 25.5,
+          "length": 0.6,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-65-26.25",
+          "pitch": 65,
+          "start": 26.25,
+          "length": 0.8,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-64-27.25",
+          "pitch": 64,
+          "start": 27.25,
+          "length": 0.5,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-67-28",
+          "pitch": 67,
+          "start": 28,
+          "length": 0.6,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-64-28.75",
+          "pitch": 64,
+          "start": 28.75,
+          "length": 0.5,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-65-29.5",
+          "pitch": 65,
+          "start": 29.5,
+          "length": 0.6,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-62-30.25",
+          "pitch": 62,
+          "start": 30.25,
+          "length": 0.7,
+          "velocity": 0.78
+        },
+        {
+          "id": "l-64-31",
+          "pitch": 64,
+          "start": 31,
+          "length": 0.75,
+          "velocity": 0.78
+        }
+      ],
+      "instrument": "pluck"
+    }
+  ],
+  "notes": "Demo song — try opening the night draft in the studio."
+}
