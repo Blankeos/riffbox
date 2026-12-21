@@ -1,0 +1,127 @@
+export interface Note {
+  id: string;
+  pitch: number;
+  start: number;
+  length: number;
+  velocity: number;
+}
+
+export interface Clip {
+  id: string;
+  audio: string;
+  start: number;
+  offset?: number;
+  length?: number;
+  gain?: number;
+  name?: string;
+}
+
+export type TrackKind = "synth" | "drums" | "audio";
+
+export interface Track {
+  id: string;
+  name: string;
+  kind: TrackKind;
+  instrument?: string;
+  color?: string;
+  volume: number;
+  pan: number;
+  mute?: boolean;
+  solo?: boolean;
+  notes: Note[];
+  clips?: Clip[];
+}
+
+export interface RiffProject {
+  version: number;
+  name: string;
+  bpm: number;
+  beatsPerBar: number;
+  bars: number;
+  key?: string;
+  swing?: number;
+  master: { volume: number; space?: number };
+  tracks: Track[];
+  notes?: string;
+}
+
+export interface DraftInfo {
+  name: string;
+  title: string;
+  bpm: number;
+  tracks: number;
+  notes: number;
+  mtimeMs: number;
+}
+
+export interface InstrumentInfo {
+  id: string;
+  name: string;
+  blurb: string;
+  wave?: string;
+}
+
+export interface DrumVoice {
+  pitch: number;
+  id: string;
+  name: string;
+  short: string;
+}
+
+export interface ServerState {
+  songDir: string;
+  draft: string | null;
+  project: RiffProject;
+  main: RiffProject;
+  drafts: DraftInfo[];
+  instruments: {
+    synth: InstrumentInfo[];
+    drums: { id: string; name: string }[];
+    drumVoices: DrumVoice[];
+  };
+}
+
+export const GUTTER = 58;
+export const TRACK_PALETTE = [
+  "#ffb454",
+  "#6ee7b7",
+  "#7dd3fc",
+  "#f9a8d4",
+  "#c4b5fd",
+  "#fca5a5",
+  "#fde68a",
+  "#86efac",
+  "#93c5fd",
+  "#f0abfc",
+];
+
+const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+export function noteName(midi: number): string {
+  const p = Math.round(midi);
+  return `${NOTE_NAMES[((p % 12) + 12) % 12]}${Math.floor(p / 12) - 1}`;
+}
+
+export function isBlackKey(midi: number): boolean {
+  return [1, 3, 6, 8, 10].includes(((Math.round(midi) % 12) + 12) % 12);
+}
+
+export function clamp(n: number, lo: number, hi: number): number {
+  return Math.min(hi, Math.max(lo, n));
+}
+
+export function newId(prefix = "n"): string {
+  const raw = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
+  return `${prefix}-${raw}`;
+}
+
+export function songBeats(p: RiffProject): number {
+  return Math.max(1, p.bars * p.beatsPerBar);
+}
+
+export function formatTime(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) sec = 0;
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
