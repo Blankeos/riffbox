@@ -344,7 +344,7 @@ describe("sample project", () => {
       bars: 8,
       key: "D minor",
       swing: 0.12,
-      master: { volume: 0.9, space: 0.22 },
+      master: { volume: 0.7, space: 0.24 },
     });
     expect(main.tracks.map((t) => [t.id, t.kind, t.instrument, t.notes.length])).toEqual([
       ["drums", "drums", "studio", 118],
@@ -384,7 +384,7 @@ describe("sample project", () => {
       ["bells", "synth", "bell", 16],
     ]);
     expect(night.tracks.some((t) => t.kind === "drums")).toBe(false);
-    expect(night.tracks[1].volume).toBe(0.65);
+    expect(night.tracks[1].volume).toBe(0.68);
     // The draft is independent from the main song.
     expect(main.tracks.map((t) => t.id)).not.toContain("bells");
 

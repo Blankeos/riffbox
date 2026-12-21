@@ -7,8 +7,8 @@
   "key": "D minor",
   "swing": 0.12,
   "master": {
-    "volume": 0.9,
-    "space": 0.22
+    "volume": 0.7,
+    "space": 0.24
   },
   "tracks": [
     {
@@ -16,7 +16,7 @@
       "name": "Drums",
       "kind": "drums",
       "color": "#ffb454",
-      "volume": 0.92,
+      "volume": 0.68,
       "pan": 0,
       "notes": [
         {
@@ -853,7 +853,7 @@
       "name": "Bass",
       "kind": "synth",
       "color": "#6ee7b7",
-      "volume": 0.95,
+      "volume": 0.42,
       "pan": 0,
       "notes": [
         {
@@ -1200,7 +1200,7 @@
       "name": "Pad",
       "kind": "synth",
       "color": "#c4b5fd",
-      "volume": 0.8,
+      "volume": 0.82,
       "pan": -0.12,
       "notes": [
         {
@@ -1379,7 +1379,7 @@
       "name": "Pluck lead",
       "kind": "synth",
       "color": "#7dd3fc",
-      "volume": 0.85,
+      "volume": 1,
       "pan": 0.16,
       "notes": [
         {

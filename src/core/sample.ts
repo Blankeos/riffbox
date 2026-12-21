@@ -88,7 +88,7 @@ export function buildSampleProject(): { main: RiffProject; draft: { name: string
       kind: "drums",
       instrument: "studio",
       color: "#ffb454",
-      volume: 0.92,
+      volume: 0.68,
       pan: 0,
       notes: drums,
     },
@@ -98,7 +98,7 @@ export function buildSampleProject(): { main: RiffProject; draft: { name: string
       kind: "synth",
       instrument: "bass",
       color: "#6ee7b7",
-      volume: 0.95,
+      volume: 0.42,
       pan: 0,
       notes: bass,
     },
@@ -108,7 +108,7 @@ export function buildSampleProject(): { main: RiffProject; draft: { name: string
       kind: "synth",
       instrument: "pad",
       color: "#c4b5fd",
-      volume: 0.8,
+      volume: 0.82,
       pan: -0.12,
       notes: pad,
     },
@@ -118,7 +118,7 @@ export function buildSampleProject(): { main: RiffProject; draft: { name: string
       kind: "synth",
       instrument: "pluck",
       color: "#7dd3fc",
-      volume: 0.85,
+      volume: 1.0,
       pan: 0.16,
       notes: lead,
     },
@@ -132,7 +132,7 @@ export function buildSampleProject(): { main: RiffProject; draft: { name: string
     bars,
     key: "D minor",
     swing: 0.12,
-    master: { volume: 0.9, space: 0.22 },
+    master: { volume: 0.7, space: 0.24 },
     tracks,
     notes: "Demo song — try opening the night draft in the studio.",
   };
@@ -160,7 +160,7 @@ export function buildSampleProject(): { main: RiffProject; draft: { name: string
     pan: 0.22,
     notes: bellNotes,
   });
-  nightTracks[1] = { ...nightTracks[1], volume: 0.65 }; // pad
+  nightTracks[1] = { ...nightTracks[1], volume: 0.68 }; // pad
   const draftProject: RiffProject = {
     ...main,
     name: "Midnight Circuit",
