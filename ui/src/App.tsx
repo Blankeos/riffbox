@@ -216,7 +216,7 @@ export function App() {
     const inspector = wide > 1180 ? 214 : 0;
     const avail = Math.max(320, window.innerWidth - sidebar - inspector);
     const beats = songBeats(p);
-    return clamp(Math.floor((avail - 102) / beats), 22, 64);
+    return clamp(Math.floor((avail - 102) / beats), 20, 64);
   };
 
   const applyServerState = (st: ServerState, opts: { keepPlayback?: boolean; fitZoom?: boolean } = {}) => {
@@ -533,7 +533,6 @@ export function App() {
       void flushSave().then(() => toast("Saved", "success"));
       return;
     }
-    if (tag === "BUTTON" || tag === "A") return;
     if (e.code === "Space") {
       e.preventDefault();
       if (project()) player.toggle();
@@ -685,7 +684,7 @@ export function App() {
                 project={p}
                 track={selectedTrack()}
                 pxPerBeat={pxPerBeat()}
-                onZoom={(v) => setPxPerBeat(clamp(v, 24, 96))}
+                onZoom={(v) => setPxPerBeat(clamp(v, 20, 96))}
                 snap={snap()}
                 onSnap={setSnap}
                 playheadBeats={playheadBeats()}
@@ -694,9 +693,6 @@ export function App() {
                 selectedNoteId={selectedNoteId()}
                 onSelectNote={setSelectedNoteId}
                 onCommit={(_label, fn) => commit(fn)}
-                onPreview={previewEdit}
-                onCommitPreview={finishPreview}
-                onCancelPreview={cancelPreview}
                 onHum={() => void openHum()}
               />
             </div>

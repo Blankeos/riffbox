@@ -17,9 +17,6 @@ interface EditorProps {
   selectedNoteId: string | null;
   onSelectNote: (id: string | null) => void;
   onCommit: (label: string, mutator: (p: RiffProject) => void) => void;
-  onPreview: (mutator: (p: RiffProject) => void) => void;
-  onCommitPreview: () => void;
-  onCancelPreview: () => void;
   onHum: () => void;
 }
 
@@ -29,8 +26,6 @@ export function Editor(props: EditorProps) {
   const track = () => props.track;
   const color = () => track()?.color ?? TRACK_PALETTE[0];
   const trackNotes = () => track()?.notes ?? [];
-
-  const [dragNote, setDragNote] = createSignal<string | null>(null);
 
   // Vertical range for the piano roll.
   const range = createMemo(() => {
@@ -131,9 +126,9 @@ export function Editor(props: EditorProps) {
             <span class="hint">zoom</span>
             <input
               type="range"
-              min="24"
+              min="20"
               max="96"
-              step="4"
+              step="1"
               value={props.pxPerBeat}
               aria-label="Timeline zoom"
               onInput={(e) => props.onZoom(Number(e.currentTarget.value))}
@@ -156,13 +151,8 @@ export function Editor(props: EditorProps) {
             range={range()}
             snap={props.snap}
             selectedNoteId={props.selectedNoteId}
-            dragNote={dragNote()}
             onSelectNote={props.onSelectNote}
-            onDragNote={setDragNote}
             onCommit={props.onCommit}
-            onPreview={props.onPreview}
-            onCommitPreview={props.onCommitPreview}
-            onCancelPreview={props.onCancelPreview}
           />
         </Show>
 
@@ -231,16 +221,20 @@ interface PianoRollProps {
   range: { lo: number; hi: number };
   snap: number;
   selectedNoteId: string | null;
-  dragNote: string | null;
   onSelectNote: (id: string | null) => void;
-  onDragNote: (id: string | null) => void;
   onCommit: (label: string, mutator: (p: RiffProject) => void) => void;
-  onPreview: (mutator: (p: RiffProject) => void) => void;
-  onCommitPreview: () => void;
-  onCancelPreview: () => void;
+}
+
+interface DragState {
+  id: string;
+  mode: "move" | "resize";
+  start: number;
+  length: number;
+  pitch: number;
 }
 
 function PianoRoll(props: PianoRollProps) {
+  const [drag, setDrag] = createSignal<DragState | null>(null);
   const totalBeats = () => songBeats(props.project);
   const totalWidth = () => GUTTER + totalBeats() * props.pxPerBeat + 40;
   const rows = () => {
@@ -258,9 +252,6 @@ function PianoRoll(props: PianoRollProps) {
     };
   };
   const snapBeat = (b: number) => Math.round(b / props.snap) * props.snap;
-
-  const findNote = (p: RiffProject, id: string) =>
-    p.tracks.find((t) => t.id === props.track.id)?.notes.find((n) => n.id === id);
 
   const onBackgroundDown = (e: PointerEvent & { currentTarget: HTMLDivElement }) => {
     if (e.button !== 0) return;
@@ -297,55 +288,67 @@ function PianoRoll(props: PianoRollProps) {
     e.stopPropagation();
     e.preventDefault();
     props.onSelectNote(note.id);
-    props.onDragNote(note.id);
     const startX = e.clientX;
     const startY = e.clientY;
     const orig = { start: note.start, length: note.length, pitch: note.pitch };
-    const target = e.currentTarget;
-    target.setPointerCapture(e.pointerId);
     let moved = false;
+    let current: DragState = { id: note.id, mode, ...orig };
+    setDrag(current);
 
     const onMove = (ev: PointerEvent) => {
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
-      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) moved = true;
+      if (!moved && (Math.abs(dx) > 2 || Math.abs(dy) > 2)) moved = true;
       if (!moved) return;
-      props.onPreview((p) => {
-        const n = findNote(p, note.id);
+      if (mode === "resize") {
+        const next = Math.max(props.snap, snapBeat(orig.length + dx / props.pxPerBeat));
+        current = { ...current, length: Math.round(next * 1000) / 1000 };
+      } else {
+        let nextStart = snapBeat(orig.start + dx / props.pxPerBeat);
+        nextStart = clamp(nextStart, 0, Math.max(0, totalBeats() - orig.length));
+        const nextPitch = clamp(
+          orig.pitch - Math.round(dy / ROW_H),
+          props.range.lo,
+          props.range.hi,
+        );
+        current = {
+          ...current,
+          start: Math.round(nextStart * 1000) / 1000,
+          pitch: nextPitch,
+        };
+      }
+      setDrag(current);
+    };
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+    };
+
+    const onUp = () => {
+      cleanup();
+      setDrag(null);
+      if (!moved) return;
+      const final = current;
+      props.onCommit(mode === "resize" ? "Resize note" : "Move note", (p) => {
+        const t = p.tracks.find((tr) => tr.id === props.track.id);
+        const n = t?.notes.find((x) => x.id === note.id);
         if (!n) return;
-        if (mode === "resize") {
-          const next = Math.max(props.snap, snapBeat(orig.length + dx / props.pxPerBeat));
-          n.length = Math.round(next * 1000) / 1000;
-        } else {
-          let nextStart = snapBeat(orig.start + dx / props.pxPerBeat);
-          nextStart = clamp(nextStart, 0, Math.max(0, totalBeats() - orig.length));
-          const nextPitch = clamp(
-            orig.pitch - Math.round(dy / ROW_H),
-            props.range.lo,
-            props.range.hi,
-          );
-          n.start = Math.round(nextStart * 1000) / 1000;
-          n.pitch = nextPitch;
-        }
+        n.start = final.start;
+        n.length = final.length;
+        n.pitch = final.pitch;
       });
     };
-    const finish = () => {
-      target.removeEventListener("pointermove", onMove);
-      target.removeEventListener("pointerup", finish);
-      target.removeEventListener("pointercancel", cancel);
-      props.onDragNote(null);
-      if (moved) props.onCommitPreview();
+
+    const onCancel = () => {
+      cleanup();
+      setDrag(null);
     };
-    const cancel = () => {
-      target.removeEventListener("pointermove", onMove);
-      target.removeEventListener("pointerup", finish);
-      target.removeEventListener("pointercancel", cancel);
-      props.onDragNote(null);
-      if (moved) props.onCancelPreview();
-    };
-    target.addEventListener("pointermove", onMove);
-    target.addEventListener("pointerup", finish);
-    target.addEventListener("pointercancel", cancel);
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
   };
 
   const deleteNote = (noteId: string) => {
@@ -384,18 +387,25 @@ function PianoRoll(props: PianoRollProps) {
 
       <For each={props.track.notes}>
         {(note) => {
-          const visible = () => note.pitch >= props.range.lo && note.pitch <= props.range.hi;
-          const width = () => Math.max(8, note.length * props.pxPerBeat - 1);
+          const view = () => {
+            const d = drag();
+            if (d && d.id === note.id) {
+              return { start: d.start, length: d.length, pitch: d.pitch };
+            }
+            return { start: note.start, length: note.length, pitch: note.pitch };
+          };
+          const visible = () => view().pitch >= props.range.lo && view().pitch <= props.range.hi;
+          const width = () => Math.max(8, view().length * props.pxPerBeat - 1);
           return (
             <Show when={visible()}>
               <div
                 class={`piano-note${props.selectedNoteId === note.id ? " selected" : ""}`}
                 role="button"
                 tabindex="-1"
-                aria-label={`${noteName(note.pitch)} at beat ${note.start}, ${note.length} beats`}
+                aria-label={`${noteName(view().pitch)} at beat ${view().start}, ${view().length} beats`}
                 style={{
-                  left: `${GUTTER + note.start * props.pxPerBeat}px`,
-                  top: `${rowIndex(note.pitch) * ROW_H + 1}px`,
+                  left: `${GUTTER + view().start * props.pxPerBeat}px`,
+                  top: `${rowIndex(view().pitch) * ROW_H + 1}px`,
                   width: `${width()}px`,
                   height: `${ROW_H - 2}px`,
                   background: props.track.color ?? TRACK_PALETTE[0],
@@ -403,7 +413,9 @@ function PianoRoll(props: PianoRollProps) {
                 }}
                 onPointerDown={(e) => {
                   const rect = e.currentTarget.getBoundingClientRect();
-                  const mode = e.clientX >= rect.right - 9 ? "resize" : "move";
+                  // Short notes keep most of their body draggable; only a slim right edge resizes.
+                  const zone = Math.min(9, Math.max(2, rect.width * 0.2));
+                  const mode = e.clientX >= rect.right - zone ? "resize" : "move";
                   startDrag(e, note, mode);
                 }}
                 onDblClick={(e) => {
@@ -416,8 +428,10 @@ function PianoRoll(props: PianoRollProps) {
                   deleteNote(note.id);
                 }}
               >
-                {width() > 30 ? noteName(note.pitch) : ""}
-                <span class="resize-handle" aria-hidden="true" />
+                {width() > 30 ? noteName(view().pitch) : ""}
+                <Show when={width() > 16}>
+                  <span class="resize-handle" aria-hidden="true" />
+                </Show>
               </div>
             </Show>
           );
