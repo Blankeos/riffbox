@@ -1,6 +1,7 @@
 import type { RiffProject } from "../types";
 import { formatTime } from "../types";
 import {
+  IconActivity,
   IconDownload,
   IconLoop,
   IconMic,
@@ -40,6 +41,8 @@ interface Props {
   onExport: () => void;
   onThemeToggle: () => void;
   onToggleSidebar: () => void;
+  onActivity: () => void;
+  activityUnread: boolean;
 }
 
 export function TopBar(props: Props) {
@@ -189,6 +192,15 @@ export function TopBar(props: Props) {
         <button class="btn primary" onClick={props.onExport} title="Export audio and MIDI">
           <IconDownload size={14} />
           <span class="hide-mobile">Export</span>
+        </button>
+        <button
+          class="icon-btn activity-btn"
+          onClick={props.onActivity}
+          aria-label="Activity log"
+          title="Activity — live edits from you and agents"
+        >
+          <IconActivity size={16} />
+          {props.activityUnread && <span class="activity-badge" aria-label="New activity" />}
         </button>
         <button
           class="icon-btn"

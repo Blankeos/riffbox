@@ -11,6 +11,8 @@ import { Inspector } from "./components/Inspector";
 import { HumModal } from "./components/HumModal";
 import { ExportModal } from "./components/ExportModal";
 import { Toasts, type ToastItem } from "./components/Toasts";
+import { ActivityPanel } from "./components/ActivityPanel";
+import type { ActivityEvent } from "./types";
 
 type ModalKind = null | "hum" | "export";
 
@@ -40,6 +42,10 @@ export function App() {
   const [future, setFuture] = createSignal<RiffProject[]>([]);
   const [renderPending, setRenderPending] = createSignal(false);
   const [reloadOffer, setReloadOffer] = createSignal(false);
+  const [activity, setActivity] = createSignal<ActivityEvent[]>([]);
+  const [activityOpen, setActivityOpen] = createSignal(false);
+  const [activityUnread, setActivityUnread] = createSignal(false);
+  const [clockNow, setClockNow] = createSignal(Date.now());
 
   // Preview baseline for draggy edits (sliders / dragging notes).
   let previewBaseline: RiffProject | null = null;
@@ -226,6 +232,8 @@ export function App() {
       setProject(st.project);
       setDraft(st.draft);
       setDrafts(st.drafts);
+      setActivity(st.activity ?? []);
+      setActivityUnread(false);
       setPast([]);
       setFuture([]);
       previewBaseline = null;
@@ -357,6 +365,16 @@ export function App() {
       eventSource.onmessage = (ev) => {
         try {
           const data = JSON.parse(ev.data);
+          if (data?.type === "activity" && data.event) {
+            const incoming = data.event as ActivityEvent;
+            setActivity((prev) => {
+              const rest = prev.filter((e) => e.id !== incoming.id);
+              return [incoming, ...rest].sort((a, b) => b.time - a.time).slice(0, 80);
+            });
+            setClockNow(Date.now());
+            if (incoming.source === "disk" && !activityOpen()) setActivityUnread(true);
+            return;
+          }
           if (data?.self) return;
           if (data?.type === "change" || data?.type === "changed") void onExternalChange();
         } catch {
@@ -365,6 +383,8 @@ export function App() {
       };
     }
     window.addEventListener("keydown", onKeyDown);
+    const clock = window.setInterval(() => setClockNow(Date.now()), 10000);
+    onCleanup(() => clearInterval(clock));
   });
 
   onCleanup(() => {
@@ -548,7 +568,10 @@ export function App() {
         deleteSelectedNote();
       }
     } else if (e.key === "Escape") {
-      if (sidebarOpen()) setSidebarOpen(false);
+      if (activityOpen()) {
+        setActivityOpen(false);
+        setSelectedNoteId(null);
+      } else if (sidebarOpen()) setSidebarOpen(false);
       else setSelectedNoteId(null);
     }
   };
@@ -624,6 +647,12 @@ export function App() {
           onExport={() => void openExport()}
           onThemeToggle={toggleTheme}
           onToggleSidebar={() => setSidebarOpen(!sidebarOpen())}
+          onActivity={() => {
+            setActivityOpen(!activityOpen());
+            setActivityUnread(false);
+            setClockNow(Date.now());
+          }}
+          activityUnread={activityUnread()}
         />
 
         <div class="workspace">
@@ -731,6 +760,10 @@ export function App() {
         </Show>
         <Show when={modal() === "export"}>
           <ExportModal project={p} draft={draft()} onClose={() => setModal(null)} />
+        </Show>
+
+        <Show when={activityOpen()}>
+          <ActivityPanel events={activity()} now={clockNow()} onClose={() => setActivityOpen(false)} />
         </Show>
 
         <Toasts items={toasts()} />

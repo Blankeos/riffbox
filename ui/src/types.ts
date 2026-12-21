@@ -68,12 +68,44 @@ export interface DrumVoice {
   short: string;
 }
 
+export interface ActivityEvent {
+  id: string;
+  time: number;
+  kind: "song" | "draft" | "audio" | "render" | "system";
+  text: string;
+  source: "studio" | "disk";
+  draft: string | null;
+}
+
+export interface EarshotCheck {
+  id: string;
+  status: "pass" | "info" | "warn" | "fail";
+  title: string;
+  detail: string;
+}
+
+export interface EarshotReport {
+  label: string;
+  durationSec: number;
+  score: number;
+  integratedLufs: number | null;
+  peakDbfs: number;
+  rmsDbfs: number;
+  crestDb: number;
+  key: { name: string; confidence: number } | null;
+  tempo: { bpm: number; confidence: number } | null;
+  checks: EarshotCheck[];
+  issues: string[];
+  stems?: { id: string; name: string; kind: string; audible: boolean; peakDbfs: number | null; rmsDbfs: number | null }[];
+}
+
 export interface ServerState {
   songDir: string;
   draft: string | null;
   project: RiffProject;
   main: RiffProject;
   drafts: DraftInfo[];
+  activity?: ActivityEvent[];
   instruments: {
     synth: InstrumentInfo[];
     drums: { id: string; name: string }[];

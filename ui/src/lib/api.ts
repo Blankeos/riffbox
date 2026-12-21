@@ -84,6 +84,18 @@ export async function fetchPlaybackWav(project: RiffProject, signal?: AbortSigna
   return await res.arrayBuffer();
 }
 
+export async function analyzeEarshot(opts: {
+  project: RiffProject;
+  draft: string | null;
+  targetLufs?: number;
+}): Promise<import("../types").EarshotReport> {
+  return request("/api/earshot", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(opts),
+  });
+}
+
 export interface TakeResponse {
   ok: true;
   audioFile: string;

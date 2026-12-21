@@ -142,6 +142,11 @@ export const IconKeyboard = (p: P) => (
     <path d="M7 10v4M10.5 10v4M14 10v4M17.5 10v4M2.5 14h19" />
   </Svg>
 );
+export const IconActivity = (p: P) => (
+  <Svg {...p}>
+    <path d="M3 12h3.5l2.2-6 4.2 12 2.3-6H21" />
+  </Svg>
+);
 export const IconSpark = (p: P) => (
   <Svg {...p}>
     <path d="M12 2.5 14 9l6.5 2-6.5 2-2 6.5L10 13l-6.5-2L10 9l2-6.5Z" />
