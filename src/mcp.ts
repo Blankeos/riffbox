@@ -18,7 +18,7 @@ import {
 import { renderProject } from "./core/render.ts";
 import { encodeWav, decodeWav, toMono } from "./core/wav.ts";
 import { notesFromAudio } from "./core/pitch.ts";
-import { projectToMidi } from "./core/midi.ts";
+import { midiToTracks, projectToMidi } from "./core/midi.ts";
 import { noteName, newId, parsePitch, TRACK_COLORS, type Note, type Track } from "./core/types.ts";
 
 const PROTOCOL_VERSION = "2024-11-05";
@@ -171,6 +171,19 @@ function toolDefs() {
           file: { type: "string" },
           name: { type: "string" },
           quantize: { type: "number" },
+          draft: draftProp,
+        },
+        required: ["file"],
+      },
+    },
+    {
+      name: "riffbox_import_midi",
+      description: "Import tracks from a local Standard MIDI File (.mid) into the song or a draft. Uses the file's tempo unless keepTempo is true.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          file: { type: "string" },
+          keepTempo: { type: "boolean" },
           draft: draftProp,
         },
         required: ["file"],
@@ -348,6 +361,37 @@ async function callTool(dir: string, name: string, args: Json): Promise<string> 
       });
       return JSON.stringify(
         { audioFile: res.audioFile, durationSec: res.durationSec, notes: res.notes, audioTrackId: res.audioTrackId, melodyTrackId: res.melodyTrackId },
+        null,
+        2,
+      );
+    }
+    case "riffbox_import_midi": {
+      const path = resolve(String(args.file));
+      if (!existsSync(path)) throw new Error(`No file at ${path}`);
+      const parsed = midiToTracks(new Uint8Array(readFileSync(path)));
+      if (parsed.tracks.length === 0) throw new Error("No notes found in that MIDI file");
+      const project = loadProject(dir, draft);
+      const names = new Set(project.tracks.map((t) => t.name));
+      for (const tr of parsed.tracks) {
+        let nm = tr.name;
+        if (names.has(nm)) {
+          let n = 2;
+          while (names.has(`${nm} ${n}`)) n++;
+          nm = `${nm} ${n}`;
+        }
+        names.add(nm);
+        tr.name = nm;
+        project.tracks.push(tr);
+      }
+      if (parsed.bpm !== null && !args.keepTempo) project.bpm = parsed.bpm;
+      const saved = normalizeProject(project);
+      saveProject(dir, saved, draft);
+      return JSON.stringify(
+        {
+          ok: true,
+          bpm: saved.bpm,
+          tracks: parsed.tracks.map((t) => ({ id: t.id, name: t.name, kind: t.kind, notes: t.notes.length })),
+        },
         null,
         2,
       );
