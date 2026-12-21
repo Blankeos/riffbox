@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0e1014" />
+    <meta name="description" content="riffbox — a tiny DAW that lives in a folder, for humans and agents." />
+    <title>riffbox</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      (() => {
+        try {
+          const saved = localStorage.getItem("riffbox-theme");
+          if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+        } catch {}
+      })();
+    </script>
+    <script type="module" crossorigin src="/assets/index-RH7Pov_d.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-ClJzJ8tQ.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
