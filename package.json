@@ -3,6 +3,20 @@
   "version": "0.1.0",
   "description": "A tiny DAW that lives in a folder — for humans and agents.",
   "license": "MIT",
+  "homepage": "https://github.com/Blankeos/riffbox#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Blankeos/riffbox.git"
+  },
+  "keywords": [
+    "music",
+    "daw",
+    "midi",
+    "agents",
+    "mcp",
+    "local-first",
+    "synth"
+  ],
   "type": "module",
   "bin": {
     "riffbox": "./src/cli.ts"
