@@ -1,0 +1,731 @@
+import { batch, createEffect, createMemo, createSignal, onCleanup, onMount, Show } from "solid-js";
+import type { DraftInfo, RiffProject, ServerState, Track, TrackKind } from "./types";
+import { clamp, newId, songBeats, TRACK_PALETTE } from "./types";
+import * as api from "./lib/api";
+import { createPlayer } from "./lib/player";
+import { TopBar } from "./components/TopBar";
+import { Sidebar } from "./components/Sidebar";
+import { Arrangement } from "./components/Arrangement";
+import { Editor } from "./components/Editor";
+import { Inspector } from "./components/Inspector";
+import { HumModal } from "./components/HumModal";
+import { ExportModal } from "./components/ExportModal";
+import { Toasts, type ToastItem } from "./components/Toasts";
+
+type ModalKind = null | "hum" | "export";
+
+let toastSeq = 0;
+
+export function App() {
+  const player = createPlayer();
+
+  const [state, setState] = createSignal<ServerState | null>(null);
+  const [project, setProject] = createSignal<RiffProject | null>(null);
+  const [draft, setDraft] = createSignal<string | null>(null);
+  const [drafts, setDrafts] = createSignal<DraftInfo[]>([]);
+  const [selectedTrackId, setSelectedTrackId] = createSignal<string | null>(null);
+  const [selectedNoteId, setSelectedNoteId] = createSignal<string | null>(null);
+  const [pxPerBeat, setPxPerBeat] = createSignal(64);
+  const [snap, setSnap] = createSignal(0.25);
+  const [timelineScroll, setTimelineScroll] = createSignal(0);
+  const [theme, setTheme] = createSignal<"dark" | "light">(
+    (document.documentElement.dataset.theme as "light" | "dark") || "dark",
+  );
+  const [modal, setModal] = createSignal<ModalKind>(null);
+  const [toasts, setToasts] = createSignal<ToastItem[]>([]);
+  const [saveState, setSaveState] = createSignal<"saved" | "saving" | "error">("saved");
+  const [sidebarOpen, setSidebarOpen] = createSignal(false);
+  const [bootError, setBootError] = createSignal<string | null>(null);
+  const [past, setPast] = createSignal<RiffProject[]>([]);
+  const [future, setFuture] = createSignal<RiffProject[]>([]);
+  const [renderPending, setRenderPending] = createSignal(false);
+  const [reloadOffer, setReloadOffer] = createSignal(false);
+
+  // Preview baseline for draggy edits (sliders / dragging notes).
+  let previewBaseline: RiffProject | null = null;
+  let lastSavedJson = "";
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let playTimer: ReturnType<typeof setTimeout> | undefined;
+  let playGen = 0;
+  let eventSource: EventSource | null = null;
+
+  const selectedTrack = createMemo<Track | null>(() => {
+    const p = project();
+    if (!p) return null;
+    return p.tracks.find((t) => t.id === selectedTrackId()) ?? null;
+  });
+
+  const toast = (text: string, kind: ToastItem["kind"] = "info") => {
+    const id = ++toastSeq;
+    setToasts((list) => [...list.slice(-3), { id, text, kind }]);
+    setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), 3600);
+  };
+
+  /* ───────── Saving ───────── */
+  const scheduleSave = () => {
+    setSaveState("saving");
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => void flushSave(), 380);
+  };
+
+  const flushSave = async () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = undefined;
+    const p = project();
+    if (!p) return;
+    const json = JSON.stringify(p);
+    const activeDraft = draft();
+    if (json === lastSavedJson) {
+      if (saveState() !== "error") setSaveState("saved");
+      return;
+    }
+    setSaveState("saving");
+    try {
+      if (activeDraft) await api.saveDraft(activeDraft, p);
+      else await api.saveSong(p);
+      if (draft() === activeDraft) lastSavedJson = json;
+      if (JSON.stringify(project()) === json) {
+        setSaveState("saved");
+        setReloadOffer(false);
+      } else {
+        scheduleSave();
+      }
+    } catch (err) {
+      setSaveState("error");
+      toast(`Couldn't save: ${err instanceof Error ? err.message : String(err)}`, "error");
+    }
+  };
+
+  /* ───────── Playback rendering ───────── */
+  const refreshPlayback = async () => {
+    const p = project();
+    if (!p) return;
+    const gen = ++playGen;
+    setRenderPending(true);
+    try {
+      const buf = await api.fetchPlaybackWav(p);
+      if (gen !== playGen) return;
+      await player.loadWav(buf, { keepPosition: true });
+    } catch (err) {
+      if (gen === playGen) console.warn("playback render failed", err);
+    } finally {
+      if (gen === playGen) setRenderPending(false);
+    }
+  };
+
+  const schedulePlayback = (delay = 200) => {
+    if (playTimer) clearTimeout(playTimer);
+    playTimer = setTimeout(() => void refreshPlayback(), delay);
+  };
+
+  /* ───────── Project edits ───────── */
+  const clone = <T,>(v: T): T => structuredClone(v);
+
+  const pushPast = (snapshot: RiffProject) => {
+    setPast((list) => [...list.slice(-59), snapshot]);
+    setFuture([]);
+  };
+
+  const mutate = (fn: (p: RiffProject) => void): RiffProject | null => {
+    const cur = project();
+    if (!cur) return null;
+    const next = clone(cur);
+    fn(next);
+    return next;
+  };
+
+  const commit = (fn: (p: RiffProject) => void) => {
+    const cur = project();
+    if (!cur) return;
+    const next = mutate(fn);
+    if (!next) return;
+    pushPast(clone(cur));
+    previewBaseline = null;
+    setProject(next);
+    schedulePlayback();
+    scheduleSave();
+  };
+
+  /** Transient edit (drag/slider): no history/save until finishPreview. */
+  const previewEdit = (fn: (p: RiffProject) => void) => {
+    const cur = project();
+    if (!cur) return;
+    if (!previewBaseline) previewBaseline = clone(cur);
+    const next = clone(cur);
+    fn(next);
+    setProject(next);
+    schedulePlayback(90);
+  };
+
+  const finishPreview = () => {
+    if (!previewBaseline) return;
+    pushPast(previewBaseline);
+    previewBaseline = null;
+    schedulePlayback();
+    scheduleSave();
+  };
+
+  const cancelPreview = () => {
+    if (!previewBaseline) return;
+    setProject(previewBaseline);
+    previewBaseline = null;
+    schedulePlayback();
+  };
+
+  const undo = () => {
+    const cur = project();
+    const list = past();
+    if (!cur || list.length === 0) return;
+    const prev = list[list.length - 1];
+    previewBaseline = null;
+    setPast(list.slice(0, -1));
+    setFuture((f) => [clone(cur), ...f].slice(0, 60));
+    setProject(prev);
+    schedulePlayback();
+    scheduleSave();
+  };
+
+  const redo = () => {
+    const cur = project();
+    const list = future();
+    if (!cur || list.length === 0) return;
+    const next = list[0];
+    previewBaseline = null;
+    setFuture(list.slice(1));
+    setPast((p) => [...p.slice(-59), clone(cur)]);
+    setProject(next);
+    schedulePlayback();
+    scheduleSave();
+  };
+
+  /* ───────── Loading / drafts ───────── */
+  const fitZoomFor = (p: RiffProject) => {
+    const wide = window.innerWidth;
+    const sidebar = wide > 1180 ? 224 : wide > 860 ? 212 : 0;
+    const inspector = wide > 1180 ? 214 : 0;
+    const avail = Math.max(320, window.innerWidth - sidebar - inspector);
+    const beats = songBeats(p);
+    return clamp(Math.floor((avail - 102) / beats), 22, 64);
+  };
+
+  const applyServerState = (st: ServerState, opts: { keepPlayback?: boolean; fitZoom?: boolean } = {}) => {
+    if (opts.fitZoom) setPxPerBeat(fitZoomFor(st.project));
+    batch(() => {
+      setState(st);
+      setProject(st.project);
+      setDraft(st.draft);
+      setDrafts(st.drafts);
+      setPast([]);
+      setFuture([]);
+      previewBaseline = null;
+      lastSavedJson = JSON.stringify(st.project);
+      setSaveState("saved");
+      setReloadOffer(false);
+      setSelectedNoteId(null);
+      const existing = st.project.tracks.find((t) => t.id === selectedTrackId());
+      setSelectedTrackId(existing ? existing.id : (st.project.tracks[0]?.id ?? null));
+    });
+    if (!opts.keepPlayback) player.stop();
+    schedulePlayback(20);
+  };
+
+  const loadAll = async (openDraft: string | null) => {
+    try {
+      const st = await api.fetchState(openDraft);
+      applyServerState(st, { fitZoom: true });
+    } catch (err) {
+      if (openDraft) {
+        toast(`Draft "${openDraft}" could not be opened — showing song`, "error");
+        const st = await api.fetchState(null);
+        applyServerState(st, { fitZoom: true });
+      } else {
+        throw err;
+      }
+    }
+  };
+
+  const openDraft = async (name: string | null) => {
+    if (name === draft()) {
+      setSidebarOpen(false);
+      return;
+    }
+    await flushSave();
+    player.stop();
+    await loadAll(name);
+    setSidebarOpen(false);
+  };
+
+  const newDraft = async (rawName: string) => {
+    await flushSave();
+    const name = rawName.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "");
+    if (!name) {
+      toast("Draft needs a name (letters, numbers, dashes)", "error");
+      return;
+    }
+    try {
+      await api.createDraft(name, draft());
+      await loadAll(name);
+      toast(`Draft "${name}" created`, "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  };
+
+  const acceptDraft = async (name: string) => {
+    await flushSave();
+    try {
+      await api.acceptDraft(name);
+      await loadAll(null);
+      toast(`Accepted "${name}" as the song`, "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  };
+
+  const deleteDraft = async (name: string) => {
+    try {
+      await api.deleteDraft(name);
+      const st = await api.fetchState(draft() === name ? null : draft());
+      applyServerState(st, { keepPlayback: draft() !== name });
+      toast(`Deleted draft "${name}"`, "info");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  };
+
+  /* ───────── File watching ───────── */
+  const onExternalChange = async () => {
+    const cur = project();
+    if (!cur || bootError()) return;
+    if (previewBaseline || saveState() === "saving") return;
+    try {
+      const st = await api.fetchState(draft());
+      setDrafts(st.drafts);
+      const remote = JSON.stringify(st.project);
+      const local = JSON.stringify(project());
+      if (remote !== local) {
+        if (saveTimer) {
+          setReloadOffer(true);
+          return;
+        }
+        previewBaseline = null;
+        setProject(st.project);
+        lastSavedJson = remote;
+        setSaveState("saved");
+        setPast([]);
+        setFuture([]);
+        if (!st.project.tracks.some((t) => t.id === selectedTrackId())) {
+          setSelectedTrackId(st.project.tracks[0]?.id ?? null);
+        }
+        setSelectedNoteId(null);
+        schedulePlayback(80);
+        toast("Updated from disk", "info");
+      }
+    } catch {
+      /* file may be mid-write; next event will pick it up */
+    }
+  };
+
+  const reloadFromDisk = async () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = undefined;
+    await loadAll(draft());
+    toast("Reloaded from disk", "success");
+  };
+
+  /* ───────── Boot ───────── */
+  onMount(async () => {
+    try {
+      const st = await api.fetchState(null);
+      applyServerState(st, { fitZoom: true });
+    } catch (err) {
+      setBootError(err instanceof Error ? err.message : String(err));
+    }
+    if (typeof EventSource !== "undefined") {
+      eventSource = new EventSource("/api/events");
+      eventSource.onmessage = (ev) => {
+        try {
+          const data = JSON.parse(ev.data);
+          if (data?.self) return;
+          if (data?.type === "change" || data?.type === "changed") void onExternalChange();
+        } catch {
+          /* ignore malformed */
+        }
+      };
+    }
+    window.addEventListener("keydown", onKeyDown);
+  });
+
+  onCleanup(() => {
+    window.removeEventListener("keydown", onKeyDown);
+    eventSource?.close();
+    if (saveTimer) clearTimeout(saveTimer);
+    if (playTimer) clearTimeout(playTimer);
+    player.dispose();
+  });
+
+  /* ───────── Actions ───────── */
+  const selectTrack = (id: string) => {
+    setSelectedTrackId(id);
+    setSelectedNoteId(null);
+    setSidebarOpen(false);
+  };
+
+  const addTrack = (kind: TrackKind, instrument?: string) => {
+    const p = project();
+    if (!p) return;
+    const color = TRACK_PALETTE[p.tracks.length % TRACK_PALETTE.length];
+    let name = "Synth";
+    if (kind === "drums") name = "Drums";
+    else if (kind === "audio") name = "Audio";
+    else {
+      const label = state()?.instruments.synth.find((i) => i.id === instrument)?.name;
+      name = label ?? "Synth";
+    }
+    // Ensure unique name.
+    const names = new Set(p.tracks.map((t) => t.name));
+    if (names.has(name)) {
+      let n = 2;
+      while (names.has(`${name} ${n}`)) n++;
+      name = `${name} ${n}`;
+    }
+    const id = newId("t");
+    const track: Track = {
+      id,
+      name,
+      kind,
+      color,
+      volume: 1,
+      pan: 0,
+      notes: [],
+      ...(kind === "synth" ? { instrument: instrument ?? "keys" } : {}),
+      ...(kind === "drums" ? { instrument: instrument ?? "studio" } : {}),
+      ...(kind === "audio" ? { clips: [] } : {}),
+    };
+    commit((proj) => {
+      proj.tracks.push(track);
+    });
+    setSelectedTrackId(id);
+    setSelectedNoteId(null);
+    setSidebarOpen(false);
+  };
+
+  const deleteSelectedTrack = () => {
+    const track = selectedTrack();
+    if (!track) return;
+    commit((p) => {
+      p.tracks = p.tracks.filter((t) => t.id !== track.id);
+    });
+    const remaining = project()?.tracks ?? [];
+    setSelectedTrackId(remaining[0]?.id ?? null);
+    setSelectedNoteId(null);
+    toast(`Deleted "${track.name}"`, "info");
+  };
+
+  const toggleMute = (id: string) => {
+    const t = project()?.tracks.find((x) => x.id === id);
+    if (!t) return;
+    commit((p) => {
+      const tr = p.tracks.find((x) => x.id === id);
+      if (tr) tr.mute = !tr.mute;
+    });
+  };
+
+  const toggleSolo = (id: string) => {
+    const t = project()?.tracks.find((x) => x.id === id);
+    if (!t) return;
+    commit((p) => {
+      const tr = p.tracks.find((x) => x.id === id);
+      if (tr) tr.solo = !tr.solo;
+    });
+  };
+
+  const deleteSelectedNote = () => {
+    const track = selectedTrack();
+    const noteId = selectedNoteId();
+    if (!track || !noteId || track.kind !== "synth") return;
+    commit((p) => {
+      const tr = p.tracks.find((x) => x.id === track.id);
+      if (tr) tr.notes = tr.notes.filter((n) => n.id !== noteId);
+    });
+    setSelectedNoteId(null);
+  };
+
+  const openHum = async () => {
+    await flushSave();
+    setModal("hum");
+  };
+
+  const openExport = async () => {
+    await flushSave();
+    setModal("export");
+  };
+
+  const toggleLoop = () => player.setLoop(!player.looping());
+
+  const seekBeat = (beat: number) => {
+    const p = project();
+    if (!p) return;
+    const sec = clamp(beat, 0, songBeats(p)) * (60 / p.bpm);
+    player.seek(sec);
+  };
+
+  const onHumSaved = async (res: api.TakeResponse) => {
+    const prev = project();
+    if (prev) pushPast(clone(prev));
+    previewBaseline = null;
+    setProject(res.project);
+    lastSavedJson = JSON.stringify(res.project);
+    setSaveState("saved");
+    setSelectedTrackId(res.notes.length ? res.melodyTrackId : res.audioTrackId);
+    setSelectedNoteId(null);
+    schedulePlayback(80);
+    try {
+      const st = await api.fetchState(draft());
+      setDrafts(st.drafts);
+    } catch {
+      /* non-critical */
+    }
+    toast(`Added ${res.notes.length} note${res.notes.length === 1 ? "" : "s"} + take`, "success");
+  };
+
+  const toggleTheme = () => {
+    const next = theme() === "dark" ? "light" : "dark";
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem("riffbox-theme", next);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (modal()) return;
+    const target = e.target as HTMLElement | null;
+    const tag = target?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === "z") {
+      if (tag === "BUTTON" || tag === "A") return;
+      e.preventDefault();
+      if (e.shiftKey) redo();
+      else undo();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === "y") {
+      e.preventDefault();
+      redo();
+      return;
+    }
+    if (tag === "BUTTON" || tag === "A") return;
+    if (e.code === "Space") {
+      e.preventDefault();
+      if (project()) player.toggle();
+    } else if (e.key.toLowerCase() === "r") {
+      e.preventDefault();
+      void openHum();
+    } else if (e.key.toLowerCase() === "l") {
+      e.preventDefault();
+      toggleLoop();
+    } else if (e.key === "Delete" || e.key === "Backspace") {
+      if (selectedNoteId()) {
+        e.preventDefault();
+        deleteSelectedNote();
+      }
+    } else if (e.key === "Escape") {
+      if (sidebarOpen()) setSidebarOpen(false);
+      else setSelectedNoteId(null);
+    }
+  };
+
+  const playheadBeats = createMemo(() => {
+    const p = project();
+    if (!p) return 0;
+    return clamp(player.position() * (p.bpm / 60), 0, songBeats(p));
+  });
+
+  const boot = () => {
+    if (bootError()) {
+      return (
+        <div class="boot">
+          <div class="boot-card">
+            <strong>Couldn't open this song</strong>
+            <span>{bootError()}</span>
+            <pre>riffbox init my-song</pre>
+          </div>
+        </div>
+      );
+    }
+    const p = project();
+    if (!p) {
+      return (
+        <div class="boot">
+          <div class="boot-card">
+            <span>Opening studio…</span>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div class="app">
+        <TopBar
+          project={p}
+          draft={draft()}
+          saveState={saveState()}
+          playing={player.playing()}
+          looping={player.looping()}
+          positionSec={player.position()}
+          durationSec={player.duration()}
+          theme={theme()}
+          canUndo={past().length > 0}
+          canRedo={future().length > 0}
+          onPlayToggle={() => player.toggle()}
+          onStop={() => player.stop()}
+          onRewind={() => player.seek(0)}
+          onLoopToggle={toggleLoop}
+          onTitle={(v) =>
+            commit((proj) => {
+              proj.name = v.trim() || proj.name;
+            })
+          }
+          onBpm={(v) =>
+            commit((proj) => {
+              proj.bpm = v;
+            })
+          }
+          onBars={(v) =>
+            commit((proj) => {
+              proj.bars = v;
+            })
+          }
+          onKey={(v) =>
+            commit((proj) => {
+              proj.key = v;
+            })
+          }
+          onUndo={undo}
+          onRedo={redo}
+          onHum={() => void openHum()}
+          onExport={() => void openExport()}
+          onThemeToggle={toggleTheme}
+          onToggleSidebar={() => setSidebarOpen(!sidebarOpen())}
+        />
+
+        <div class="workspace">
+          <Sidebar
+            project={p}
+            mainProject={state()?.main ?? p}
+            drafts={drafts()}
+            draft={draft()}
+            selectedTrackId={selectedTrackId()}
+            instruments={state()?.instruments.synth ?? []}
+            mobileOpen={sidebarOpen()}
+            onCloseMobile={() => setSidebarOpen(false)}
+            onOpenDraft={(name) => void openDraft(name)}
+            onNewDraft={(name) => void newDraft(name)}
+            onAcceptDraft={(name) => void acceptDraft(name)}
+            onDeleteDraft={(name) => void deleteDraft(name)}
+            onSelectTrack={selectTrack}
+            onAddTrack={addTrack}
+            onToggleMute={toggleMute}
+            onToggleSolo={toggleSolo}
+          />
+
+          <main class="stage">
+            <Show when={draft()}>
+              {(name) => (
+                <div class="draft-banner" role="status">
+                  <span>
+                    Viewing draft <strong>{name()}</strong> — edits stay here until you accept it.
+                  </span>
+                  <span class="grow" />
+                  <Show when={reloadOffer()}>
+                    <button class="btn small accent-soft" onClick={() => void reloadFromDisk()}>
+                      Reload from disk
+                    </button>
+                  </Show>
+                  <button class="btn small" onClick={() => void openDraft(null)}>
+                    Back to song
+                  </button>
+                  <button class="btn small primary" onClick={() => void acceptDraft(name())}>
+                    Accept as song
+                  </button>
+                </div>
+              )}
+            </Show>
+
+            <div class="stage-body">
+              <Arrangement
+                project={p}
+                selectedTrackId={selectedTrackId()}
+                pxPerBeat={pxPerBeat()}
+                playheadBeats={playheadBeats()}
+                scrollLeft={timelineScroll()}
+                onScrollLeft={setTimelineScroll}
+                onSelectTrack={selectTrack}
+                onSeekBeat={seekBeat}
+              />
+              <Editor
+                project={p}
+                track={selectedTrack()}
+                pxPerBeat={pxPerBeat()}
+                onZoom={(v) => setPxPerBeat(clamp(v, 24, 96))}
+                snap={snap()}
+                onSnap={setSnap}
+                playheadBeats={playheadBeats()}
+                scrollLeft={timelineScroll()}
+                onScrollLeft={setTimelineScroll}
+                selectedNoteId={selectedNoteId()}
+                onSelectNote={setSelectedNoteId}
+                onCommit={(_label, fn) => commit(fn)}
+                onPreview={previewEdit}
+                onCommitPreview={finishPreview}
+                onCancelPreview={cancelPreview}
+                onHum={() => void openHum()}
+              />
+            </div>
+          </main>
+
+          <Inspector
+            project={p}
+            track={selectedTrack()}
+            instruments={state()?.instruments.synth ?? []}
+            onLive={previewEdit}
+            onCommit={(_label, fn) => commit(fn)}
+            onFinishPreview={finishPreview}
+            onDeleteTrack={deleteSelectedTrack}
+          />
+        </div>
+
+        <footer class="statusbar">
+          <span>
+            <span class={`status-dot${saveState() === "saving" ? " saving" : saveState() === "error" ? " error" : ""}`} />
+            {saveState() === "saving"
+              ? "saving…"
+              : saveState() === "error"
+                ? "save failed"
+                : `${renderPending() ? "rendering…" : "saved"}`}
+          </span>
+          <span class="hide-mobile">
+            <span class="kbd">Space</span> play · <span class="kbd">R</span> hum · <span class="kbd">L</span> loop ·{" "}
+            <span class="kbd">⌘Z</span> undo
+          </span>
+          <span class="grow" />
+          <span class="hide-mobile">{state()?.songDir}</span>
+        </footer>
+
+        <Show when={modal() === "hum"}>
+          <HumModal draft={draft()} onClose={() => setModal(null)} onSaved={(res) => void onHumSaved(res)} />
+        </Show>
+        <Show when={modal() === "export"}>
+          <ExportModal project={p} draft={draft()} onClose={() => setModal(null)} />
+        </Show>
+
+        <Toasts items={toasts()} />
+      </div>
+    );
+  };
+
+  return <>{boot()}</>;
+}
