@@ -1,0 +1,31 @@
+{
+  "name": "riffbox",
+  "version": "0.1.0",
+  "description": "A tiny DAW that lives in a folder — for humans and agents.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "riffbox": "./src/cli.ts"
+  },
+  "files": [
+    "src",
+    "ui/dist",
+    "examples",
+    "README.md",
+    "AGENTS.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "studio": "bun run src/cli.ts studio",
+    "build:ui": "bun run --cwd ui build",
+    "build": "bun run build:ui",
+    "test": "bun test",
+    "typecheck": "bun run --cwd ui typecheck && bun run scripts/typecheck.ts",
+    "check": "bun run typecheck && bun test",
+    "sample": "bun run scripts/make-sample.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.3"
+  }
+}
