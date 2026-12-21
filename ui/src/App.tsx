@@ -47,6 +47,8 @@ export function App() {
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let playTimer: ReturnType<typeof setTimeout> | undefined;
   let playGen = 0;
+  let playbackBusy = false;
+  let playbackQueued = false;
   let eventSource: EventSource | null = null;
 
   const selectedTrack = createMemo<Track | null>(() => {
@@ -100,16 +102,25 @@ export function App() {
   const refreshPlayback = async () => {
     const p = project();
     if (!p) return;
+    if (playbackBusy) {
+      playbackQueued = true;
+      return;
+    }
+    playbackBusy = true;
     const gen = ++playGen;
     setRenderPending(true);
     try {
       const buf = await api.fetchPlaybackWav(p);
-      if (gen !== playGen) return;
-      await player.loadWav(buf, { keepPosition: true });
+      if (gen === playGen) await player.loadWav(buf, { keepPosition: true });
     } catch (err) {
-      if (gen === playGen) console.warn("playback render failed", err);
+      console.warn("playback render failed", err);
     } finally {
-      if (gen === playGen) setRenderPending(false);
+      playbackBusy = false;
+      setRenderPending(false);
+      if (playbackQueued) {
+        playbackQueued = false;
+        schedulePlayback(20);
+      }
     }
   };
 
@@ -507,7 +518,6 @@ export function App() {
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === "z") {
-      if (tag === "BUTTON" || tag === "A") return;
       e.preventDefault();
       if (e.shiftKey) redo();
       else undo();
@@ -516,6 +526,11 @@ export function App() {
     if (mod && e.key.toLowerCase() === "y") {
       e.preventDefault();
       redo();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      void flushSave().then(() => toast("Saved", "success"));
       return;
     }
     if (tag === "BUTTON" || tag === "A") return;

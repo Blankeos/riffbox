@@ -1,6 +1,6 @@
 import { createEffect, createSignal, For, Show } from "solid-js";
 import type { InstrumentInfo, RiffProject, Track } from "../types";
-import { TRACK_PALETTE } from "../types";
+import { TRACK_PALETTE, newId } from "../types";
 
 interface Props {
   project: RiffProject;
@@ -180,6 +180,27 @@ export function Inspector(props: Props) {
 
               <div class="toggle-row">
                 <button
+                  class="toggle-btn"
+                  title="Duplicate this track"
+                  onClick={() => {
+                    const id = props.track?.id;
+                    if (!id) return;
+                    props.onCommit("Duplicate track", (p) => {
+                      const src = p.tracks.find((tr) => tr.id === id);
+                      if (!src) return;
+                      const copy = structuredClone(src);
+                      copy.id = newId("t");
+                      copy.name = `${src.name} copy`;
+                      copy.notes = copy.notes.map((n) => ({ ...n, id: newId("n") }));
+                      copy.clips = (copy.clips ?? []).map((c) => ({ ...c, id: newId("c") }));
+                      const idx = p.tracks.findIndex((tr) => tr.id === id);
+                      p.tracks.splice(idx + 1, 0, copy);
+                    });
+                  }}
+                >
+                  Duplicate
+                </button>
+                <button
                   class={`toggle-btn${confirmDelete() ? " on-mute" : ""}`}
                   onClick={() => {
                     if (confirmDelete()) props.onDeleteTrack();
@@ -265,6 +286,25 @@ export function Inspector(props: Props) {
               });
             }}
             onChange={props.onFinishPreview}
+          />
+        </div>
+        <div class="insp-field">
+          <label for="insp-notes">Notes for collaborators</label>
+          <textarea
+            id="insp-notes"
+            class="text-input"
+            rows="2"
+            style={{ height: "auto", padding: "6px 8px", resize: "vertical", "min-height": "48px" }}
+            placeholder="Hints for whoever picks this up next…"
+            value={props.project.notes ?? ""}
+            spellcheck={false}
+            onChange={(e) => {
+              const v = e.currentTarget.value;
+              props.onCommit("Edit notes", (p) => {
+                if (v.trim()) p.notes = v;
+                else delete p.notes;
+              });
+            }}
           />
         </div>
       </div>
