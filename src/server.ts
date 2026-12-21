@@ -25,6 +25,7 @@ import {
 import { renderProject } from "./core/render.ts";
 import { encodeWav } from "./core/wav.ts";
 import { projectToMidi } from "./core/midi.ts";
+import { analyzeProject } from "./core/earshot.ts";
 import { DRUM_KITS, SYNTH_PRESETS } from "./core/instruments.ts";
 import { DRUM_VOICES, type RiffProject } from "./core/types.ts";
 
@@ -83,6 +84,52 @@ function renderToWav(dir: string, project: RiffProject, sampleRate: number): Uin
   return encodeWav([audio.left, audio.right], audio.sampleRate);
 }
 
+
+export interface ActivityEvent {
+  id: string;
+  time: number;
+  kind: "song" | "draft" | "audio" | "render" | "system";
+  text: string;
+  source: "studio" | "disk";
+  draft: string | null;
+}
+
+function summariseChange(prev: RiffProject | null, next: RiffProject | null): string {
+  if (!prev && next) return "created";
+  if (prev && !next) return "removed";
+  if (!prev || !next) return "changed";
+  const parts: string[] = [];
+  if (prev.name !== next.name) parts.push(`title → "${next.name}"`);
+  if (prev.bpm !== next.bpm) parts.push(`tempo ${prev.bpm} → ${next.bpm} BPM`);
+  if (prev.bars !== next.bars) parts.push(`bars ${prev.bars} → ${next.bars}`);
+  if ((prev.key ?? "") !== (next.key ?? "")) parts.push(`key → ${next.key ?? "—"}`);
+  const prevTracks = new Map(prev.tracks.map((t) => [t.id, t]));
+  const nextTracks = new Map(next.tracks.map((t) => [t.id, t]));
+  for (const t of next.tracks) {
+    const p = prevTracks.get(t.id);
+    if (!p) {
+      parts.push(`+ ${t.kind} "${t.name}"`);
+      continue;
+    }
+    if (p.name !== t.name) parts.push(`renamed "${p.name}" → "${t.name}"`);
+    const dn = t.notes.length - p.notes.length;
+    if (dn !== 0) parts.push(`${dn > 0 ? "+" : ""}${dn} note${Math.abs(dn) === 1 ? "" : "s"} on ${t.name}`);
+    else if (JSON.stringify(p.notes) !== JSON.stringify(t.notes)) parts.push(`edited notes on ${t.name}`);
+    if (p.instrument !== t.instrument) parts.push(`${t.name} → ${t.instrument}`);
+    else if (p.volume !== t.volume || p.pan !== t.pan) parts.push(`${t.name} level/pan`);
+    if (Boolean(p.mute) !== Boolean(t.mute)) parts.push(`${t.mute ? "muted" : "unmuted"} ${t.name}`);
+    if (Boolean(p.solo) !== Boolean(t.solo)) parts.push(`${t.solo ? "solo" : "unsolo"} ${t.name}`);
+  }
+  for (const t of prev.tracks) {
+    if (!nextTracks.has(t.id)) parts.push(`− track "${t.name}"`);
+  }
+  if (prev.master.volume !== next.master.volume || (prev.master.space ?? 0) !== (next.master.space ?? 0)) {
+    parts.push("master tweak");
+  }
+  if ((prev.notes ?? "") !== (next.notes ?? "")) parts.push("song notes");
+  return parts.slice(0, 4).join(", ") || "saved";
+}
+
 export function startServer(opts: ServerOptions = {}) {
   const dir = songDir(opts.dir);
   if (!existsSync(songPath(dir))) {
@@ -94,6 +141,70 @@ export function startServer(opts: ServerOptions = {}) {
   const hostname = opts.hostname ?? "127.0.0.1";
   const clients = new Set<ReadableStreamDefaultController<Uint8Array>>();
   const encoder = new TextEncoder();
+  const activity: ActivityEvent[] = [];
+  let activitySeq = 0;
+
+  const pushActivity = (
+    kind: ActivityEvent["kind"],
+    text: string,
+    source: ActivityEvent["source"] = "studio",
+    draftName: string | null = null,
+  ) => {
+    const now = Date.now();
+    const last = activity[0];
+    if (
+      last &&
+      source === "studio" &&
+      last.source === "studio" &&
+      last.kind === kind &&
+      last.draft === draftName &&
+      now - last.time < 3200
+    ) {
+      last.text = text;
+      last.time = now;
+      broadcast({ type: "activity", event: { ...last } });
+      return;
+    }
+    const ev: ActivityEvent = {
+      id: `a-${++activitySeq}-${now.toString(36)}`,
+      time: now,
+      kind,
+      text,
+      source,
+      draft: draftName,
+    };
+    activity.unshift(ev);
+    if (activity.length > 80) activity.length = 80;
+    broadcast({ type: "activity", event: { ...ev } });
+  };
+
+  const readSnap = (draftName: string | null): RiffProject | null => {
+    try {
+      return loadProject(dir, draftName);
+    } catch {
+      return null;
+    }
+  };
+
+  const snapshotAll = (): Map<string, RiffProject | null> => {
+    const map = new Map<string, RiffProject | null>();
+    map.set("__main__", readSnap(null));
+    const ddir = join(dir, "drafts");
+    if (existsSync(ddir)) {
+      for (const f of readdirSync(ddir)) {
+        if (!f.endsWith(".json")) continue;
+        const name = f.replace(/\.json$/, "");
+        map.set(name, readSnap(name));
+      }
+    }
+    return map;
+  };
+
+  const audioFileList = (): string[] => {
+    const adir = join(dir, "audio");
+    if (!existsSync(adir)) return [];
+    return readdirSync(adir).filter((f) => f.endsWith(".wav")).sort();
+  };
 
   const broadcast = (event: unknown) => {
     const payload = encoder.encode(`data: ${JSON.stringify(event)}\n\n`);
@@ -130,6 +241,8 @@ export function startServer(opts: ServerOptions = {}) {
   };
   let lastSignature = signature();
   let lastSelfWrite = 0;
+  let lastSnaps = snapshotAll();
+  let lastAudioFiles = audioFileList();
   const heartbeat = setInterval(() => {
     for (const client of clients) {
       try {
@@ -143,11 +256,54 @@ export function startServer(opts: ServerOptions = {}) {
     const sig = signature();
     if (sig !== lastSignature) {
       lastSignature = sig;
-      // Writes from our own API trigger a quick echo; the UI ignores echoes while saving.
-      if (Date.now() - lastSelfWrite > 200) broadcast({ type: "change", at: Date.now() });
-      else broadcast({ type: "change", self: true, at: Date.now() });
+      const isSelf = Date.now() - lastSelfWrite <= 800;
+      const snaps = snapshotAll();
+      const audioFiles = audioFileList();
+      if (!isSelf) {
+        // Describe what changed on disk so the activity log reads like agent actions.
+        const prevMain = lastSnaps.get("__main__") ?? null;
+        const nextMain = snaps.get("__main__") ?? null;
+        if (JSON.stringify(prevMain) !== JSON.stringify(nextMain)) {
+          pushActivity(
+            "song",
+            nextMain
+              ? prevMain
+                ? `Agent updated song: ${summariseChange(prevMain, nextMain)}`
+                : "Song created"
+              : "Song removed",
+            "disk",
+            null,
+          );
+        }
+        for (const [name, next] of snaps) {
+          if (name === "__main__") continue;
+          const prev = lastSnaps.get(name) ?? null;
+          if (JSON.stringify(prev) === JSON.stringify(next)) continue;
+          pushActivity(
+            "draft",
+            !prev
+              ? `New draft "${name}" appeared`
+              : next
+                ? `Draft "${name}": ${summariseChange(prev, next)}`
+                : `Draft "${name}" removed`,
+            "disk",
+            name,
+          );
+        }
+        for (const name of lastSnaps.keys()) {
+          if (name === "__main__") continue;
+          if (!snaps.has(name)) pushActivity("draft", `Draft "${name}" removed`, "disk", name);
+        }
+        const addedAudio = audioFiles.filter((f) => !lastAudioFiles.includes(f));
+        for (const f of addedAudio) pushActivity("audio", `Audio take added: ${f}`, "disk", null);
+        broadcast({ type: "change", at: Date.now() });
+      } else {
+        broadcast({ type: "change", self: true, at: Date.now() });
+      }
+      lastSnaps = snaps;
+      lastAudioFiles = audioFiles;
     }
-  }, 450);
+  }, 420);
 
   const json = (data: unknown, status = 200) =>
     new Response(JSON.stringify(data), {
@@ -180,6 +336,7 @@ export function startServer(opts: ServerOptions = {}) {
       project,
       main,
       drafts: listDrafts(dir),
+      activity: activity.slice(0, 40),
       instruments: {
         synth: SYNTH_PRESETS.map((p) => ({
           id: p.id,
@@ -246,6 +403,10 @@ export function startServer(opts: ServerOptions = {}) {
         return json({ ok: true, name: "riffbox", dir });
       }
 
+      if (method === "GET" && path === "/api/activity") {
+        return json({ activity: activity.slice(0, 60) });
+      }
+
       if (method === "GET" && path === "/api/state") {
         const draft = url.searchParams.get("draft");
         return json(stateFor(draft));
@@ -275,8 +436,10 @@ export function startServer(opts: ServerOptions = {}) {
       if (method === "PUT" && path === "/api/song") {
         const body = await req.json();
         const project = normalizeProject(body);
+        const prev = readSnap(null);
         lastSelfWrite = Date.now();
         saveProject(dir, project, null);
+        pushActivity("song", `Studio: ${summariseChange(prev, project)}`, "studio", null);
         broadcast({ type: "changed", scope: "main" });
         return json({ ok: true, project, savedAt: Date.now() });
       }
@@ -286,8 +449,10 @@ export function startServer(opts: ServerOptions = {}) {
         draftPath(dir, name);
         const body = await req.json();
         const project = normalizeProject(body);
+        const prev = readSnap(name);
         lastSelfWrite = Date.now();
         saveProject(dir, project, name);
+        pushActivity("draft", `Studio edited draft "${name}": ${summariseChange(prev, project)}`, "studio", name);
         broadcast({ type: "changed", scope: name });
         return json({ ok: true, project, savedAt: Date.now() });
       }
@@ -297,6 +462,7 @@ export function startServer(opts: ServerOptions = {}) {
         if (!body.name) return json({ error: "Draft name is required" }, 400);
         createDraft(dir, body.name.trim(), body.from && body.from !== "main" ? body.from : null);
         lastSelfWrite = Date.now();
+        pushActivity("draft", `Created draft "${body.name.trim()}" from ${body.from ?? "song"}`, "studio", body.name.trim());
         broadcast({ type: "changed", scope: "drafts" });
         return json(stateFor(url.searchParams.get("draft")));
       }
@@ -305,6 +471,7 @@ export function startServer(opts: ServerOptions = {}) {
         const name = decodeURIComponent(path.slice("/api/draft/".length, -"/accept".length));
         const project = acceptDraft(dir, name);
         lastSelfWrite = Date.now();
+        pushActivity("draft", `Accepted draft "${name}" as the song`, "studio", null);
         broadcast({ type: "changed", scope: "main" });
         return json({ ok: true, project, drafts: listDrafts(dir) });
       }
@@ -313,6 +480,7 @@ export function startServer(opts: ServerOptions = {}) {
         const name = decodeURIComponent(path.slice("/api/draft/".length));
         deleteDraft(dir, name);
         lastSelfWrite = Date.now();
+        pushActivity("draft", `Deleted draft "${name}"`, "studio", null);
         broadcast({ type: "changed", scope: "drafts" });
         return json({ ok: true, drafts: listDrafts(dir) });
       }
@@ -337,6 +505,12 @@ export function startServer(opts: ServerOptions = {}) {
           quantize: Number.isFinite(quantize) ? Math.max(0, quantize) : 0.25,
         });
         lastSelfWrite = Date.now();
+        pushActivity(
+          "audio",
+          `Added take "${name}" — ${result.notes.length} note${result.notes.length === 1 ? "" : "s"} detected`,
+          "studio",
+          draft && draft !== "main" ? draft : null,
+        );
         broadcast({ type: "changed", scope: draft || "main" });
         return json({
           ok: true,
@@ -419,8 +593,30 @@ export function startServer(opts: ServerOptions = {}) {
           writeFileSync(join(rendersDir, name), midi);
           files.push({ kind: "midi", name, path: join(rendersDir, name), url: `/api/renders/${encodeURIComponent(name)}`, bytes: midi.byteLength });
         }
+        pushActivity(
+          "render",
+          `Rendered ${files.map((f) => f.name).join(", ")}${body.draft && body.draft !== "main" ? ` from draft "${body.draft}"` : ""}`,
+          "studio",
+          body.draft && body.draft !== "main" ? body.draft : null,
+        );
         broadcast({ type: "rendered" });
         return json({ ok: true, files });
+      }
+
+      if (method === "POST" && path === "/api/earshot") {
+        const body = (await req.json()) as {
+          draft?: string | null;
+          project?: unknown;
+          targetLufs?: number;
+        };
+        const project = body.project
+          ? normalizeProject(body.project)
+          : loadProject(dir, body.draft && body.draft !== "main" ? body.draft : null);
+        const report = analyzeProject(project, (name) => loadAudioFrom(dir, name), {
+          targetLufs: typeof body.targetLufs === "number" ? body.targetLufs : -14,
+          label: body.draft && body.draft !== "main" ? `draft "${body.draft}"` : project.name,
+        });
+        return json(report);
       }
 
       if (method === "GET" && path.startsWith("/api/audio/")) {

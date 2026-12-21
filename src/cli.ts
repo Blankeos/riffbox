@@ -26,6 +26,8 @@ import { renderProject } from "./core/render.ts";
 import { encodeWav, decodeWav, toMono } from "./core/wav.ts";
 import { notesFromAudio } from "./core/pitch.ts";
 import { midiToTracks, projectToMidi } from "./core/midi.ts";
+import { analyzeProject, analyzeWavBytes, formatEarshotReport } from "./core/earshot.ts";
+import { basename } from "node:path";
 import { SYNTH_PRESETS, getPreset } from "./core/instruments.ts";
 import { DRUM_VOICES, TRACK_COLORS, parsePitch, newId, noteName, type Note, type Track } from "./core/types.ts";
 
@@ -107,6 +109,7 @@ USAGE
   riffbox draft accept <name>                      # promote a draft to song.json
   riffbox draft rm <name>
   riffbox render [--draft <name>] [--mode mix|stems|midi|all] [--out file.wav] [--json]
+  riffbox earshot [file.wav] [--draft <name>] [--target-lufs -14] [--json]   # listen + critique
   riffbox take add <file.wav> [--name "Hum"] [--quantize 0.25] [--draft <name>]
   riffbox analyze <file.wav> [--bpm 100] [--quantize 0.25] [--json]
   riffbox import <file.wav> [--name "Clip"]        # add a plain audio clip track
@@ -446,6 +449,37 @@ async function main() {
       return;
     }
     cliError(`Unknown draft command "${sub}". Try: list, new, show, accept, rm`);
+  }
+
+  if (command === "earshot") {
+    const targetLufs = numFlag(flags, "target-lufs") ?? -14;
+    const file = cmd[1];
+    let report: ReturnType<typeof analyzeProject>;
+    if (file) {
+      const path = resolve(file);
+      if (!existsSync(path)) cliError(`No file at ${path}`);
+      try {
+        report = analyzeWavBytes(new Uint8Array(readFileSync(path)), { targetLufs, label: basename(path) });
+      } catch (err) {
+        cliError(`Could not listen to ${path}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    } else {
+      const project = loadProject(dir, draft);
+      const loadAudio = (name: string) => {
+        try {
+          const p = audioPath(dir, name);
+          return existsSync(p) ? new Uint8Array(readFileSync(p)) : null;
+        } catch {
+          return null;
+        }
+      };
+      report = analyzeProject(project, loadAudio, {
+        targetLufs,
+        label: draft ? `draft "${draft}"` : project.name,
+      });
+    }
+    out(flags, report, () => formatEarshotReport(report));
+    return;
   }
 
   if (command === "render") {

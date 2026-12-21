@@ -19,6 +19,7 @@ import { renderProject } from "./core/render.ts";
 import { encodeWav, decodeWav, toMono } from "./core/wav.ts";
 import { notesFromAudio } from "./core/pitch.ts";
 import { midiToTracks, projectToMidi } from "./core/midi.ts";
+import { analyzeProject, analyzeWavBytes } from "./core/earshot.ts";
 import { noteName, newId, parsePitch, TRACK_COLORS, type Note, type Track } from "./core/types.ts";
 
 const PROTOCOL_VERSION = "2024-11-05";
@@ -187,6 +188,19 @@ function toolDefs() {
           draft: draftProp,
         },
         required: ["file"],
+      },
+    },
+    {
+      name: "riffbox_earshot",
+      description:
+        "Listen and critique: analyze the rendered song/draft (or a local WAV file) for loudness (LUFS), peaks/clipping, stereo balance, frequency bands, key/tempo estimates, loop seams, stem balance and a checklist of fixes.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          file: { type: "string", description: "Optional local WAV to analyze instead of the song" },
+          targetLufs: { type: "number", description: "Target integrated loudness (default -14)" },
+          draft: draftProp,
+        },
       },
     },
     {
@@ -392,6 +406,28 @@ async function callTool(dir: string, name: string, args: Json): Promise<string> 
           bpm: saved.bpm,
           tracks: parsed.tracks.map((t) => ({ id: t.id, name: t.name, kind: t.kind, notes: t.notes.length })),
         },
+        null,
+        2,
+      );
+    }
+    case "riffbox_earshot": {
+      const targetLufs = typeof args.targetLufs === "number" ? args.targetLufs : -14;
+      if (typeof args.file === "string" && args.file) {
+        const path = resolve(args.file);
+        if (!existsSync(path)) throw new Error(`No file at ${path}`);
+        return JSON.stringify(analyzeWavBytes(new Uint8Array(readFileSync(path)), { targetLufs, label: path }), null, 2);
+      }
+      const project = loadProject(dir, draft);
+      const loadAudio = (name: string) => {
+        try {
+          const p = audioPath(dir, name);
+          return existsSync(p) ? new Uint8Array(readFileSync(p)) : null;
+        } catch {
+          return null;
+        }
+      };
+      return JSON.stringify(
+        analyzeProject(project, loadAudio, { targetLufs, label: draft ? `draft "${draft}"` : project.name }),
         null,
         2,
       );
