@@ -289,6 +289,7 @@ the raw take stays as the audio track for reference (mute it if you only want th
 | `riffbox take add <file.wav> [--name] [--quantize] [--draft]` | yes | Steps above. |
 | `riffbox take store <file.wav> [--name]` | audio only | Copies the WAV into `audio/`, no project change. |
 | `riffbox import <file.wav> [--name] [--draft]` | yes | Adds a plain audio track with the whole file as one clip. No pitch analysis. |
+| `riffbox import-midi <file.mid>` | yes | Appends tracks from a Standard MIDI File (channel 10 → drums, program → synth preset). |
 | `riffbox analyze <file.wav> [--bpm] [--quantize]` | no | Returns detected notes for a WAV at a chosen BPM (default 100). |
 
 To add audio by hand: copy `take.wav` into `audio/`, then add a clip to an audio track (see

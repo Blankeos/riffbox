@@ -235,6 +235,7 @@ warnings (human mode prints them to stderr); `analyze` defaults to 100 BPM, not 
 | `riffbox_render` | `mode?` (`mix`\|`stems`\|`midi`\|`all`), `draft?` | Renders into `renders/` at 44.1 kHz; returns `{ files: [{ kind, path }] }`. |
 | `riffbox_analyze_audio` | `file`, `bpm?`, `quantize?` | Read-only analysis (defaults to the song BPM). |
 | `riffbox_add_take` | `file`, `name?`, `quantize?`, `draft?` | Stores take, detects melody, appends `<Name> take` + `<Name> melody`. |
+| `riffbox_import_midi` | `file`, `keepTempo?`, `draft?` | Appends tracks from a local `.mid` file (uses file tempo unless `keepTempo`). |
 | `riffbox_place_note` | — | Reference only: note naming, units, presets, drum map. It does **not** place a note. |
 
 ## 🍳 Recipes

@@ -337,6 +337,13 @@ appends an audio track with one clip at beat 0 covering the whole file. No pitch
 editing of existing tracks. `--name` defaults to the filename without its extension. `--json`
 prints `{ "trackId": "t-…", "file": "<stored filename>" }`.
 
+### `riffbox import-midi <file.mid> [--keep-tempo] [--draft <name>]`
+
+Parse a Standard MIDI File (format 0/1, PPQ timing) and append its note tracks. Channel 10
+becomes a `studio` drum track; other channels become synth tracks with an instrument picked
+from the MIDI program, and the first tempo event sets the song BPM unless `--keep-tempo` is
+passed. Note timings are converted to beats. `--json` prints the added tracks and BPM.
+
 ---
 
 ## 🤖 MCP
@@ -353,8 +360,8 @@ protocol messages is written to stdout, so it is safe to launch from an MCP clie
 - Tool failures come back as a normal tool result with `isError: true` and the message text.
 - `draft` arguments: omit (or pass `"main"`) to edit `song.json`; pass a draft name to edit
   `drafts/<name>.json`. `riffbox_create_draft`'s `from` defaults to `"main"`.
-- Tools that take `file` (`riffbox_add_take`, `riffbox_analyze_audio`) resolve it against the
-  server process's current directory — use absolute paths.
+- Tools that take `file` (`riffbox_add_take`, `riffbox_analyze_audio`, `riffbox_import_midi`)
+  resolve it against the server process's current directory — use absolute paths.
 
 | Tool | Arguments | What it does | Returns |
 | --- | --- | --- | --- |

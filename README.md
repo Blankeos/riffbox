@@ -84,7 +84,8 @@ you're in a draft, a banner reminds you *"edits stay here until you accept it"* 
 
 **🎚 Tracks.** Select a track to mute/solo it, or add a new one: **Studio kit** drums, any
 synth preset, or an audio track. The inspector edits the track's name, instrument, volume, and
-pan, plus the song's master volume, `space` (the tape-ish dotted-8th echo), and `swing`.
+pan, can duplicate or delete the track, and holds the song's master volume, `space` (the
+tape-ish dotted-8th echo), `swing`, and a short **notes for collaborators** field.
 
 **🎼 Arrangement & editor.** The top timeline shows lanes for every track — notes, drum hits,
 audio clips with waveforms — and a playhead you can scrub to seek. Pick a track to open its
@@ -172,7 +173,7 @@ If your client runs the server from somewhere else, pass the song folder explici
 The server exposes 15 tools: `riffbox_show`, `riffbox_list_drafts`, `riffbox_create_draft`,
 `riffbox_accept_draft`, `riffbox_delete_draft`, `riffbox_add_track`, `riffbox_set_track`,
 `riffbox_remove_track`, `riffbox_add_notes`, `riffbox_set_notes`, `riffbox_clear_notes`,
-`riffbox_render`, `riffbox_analyze_audio`, `riffbox_add_take`, and `riffbox_place_note` (a
+`riffbox_render`, `riffbox_analyze_audio`, `riffbox_add_take`, `riffbox_import_midi`, and `riffbox_place_note` (a
 reference card for note names, the drum map, and presets). No MCP? Agents can do the same
 things with the CLI and `--json`, or by editing the JSON files directly.
 
@@ -230,6 +231,7 @@ that edits a song accepts `--draft <name>` to work on a draft instead of `song.j
 | `riffbox take add <file.wav> [--name Hum] [--quantize 0.25] [--draft <name>]` | Store a WAV take, detect its melody, add `<Name> take` + `<Name> melody` tracks. |
 | `riffbox analyze <file.wav> [--bpm 100] [--quantize 0.25]` | Pitch-analyze a WAV without changing the song. |
 | `riffbox import <file.wav> [--name Clip]` | Add a WAV as a plain audio clip track. |
+| `riffbox import-midi <file.mid> [--keep-tempo]` | Append tracks from a Standard MIDI File (uses its tempo unless `--keep-tempo`). |
 | `riffbox instruments [--json]` | List presets and drum voices. |
 | `riffbox mcp [--dir <folder>]` | MCP server on stdio. |
 
