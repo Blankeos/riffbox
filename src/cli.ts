@@ -2,8 +2,6 @@
 import { existsSync, readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { spawn } from "node:child_process";
-
-import { spawn } from "node:child_process";
 import {
   acceptDraft,
   addTakeFromFile,
@@ -27,7 +25,7 @@ import { buildSampleProject } from "./core/sample.ts";
 import { renderProject } from "./core/render.ts";
 import { encodeWav, decodeWav, toMono } from "./core/wav.ts";
 import { notesFromAudio } from "./core/pitch.ts";
-import { projectToMidi } from "./core/midi.ts";
+import { midiToTracks, projectToMidi } from "./core/midi.ts";
 import { SYNTH_PRESETS, getPreset } from "./core/instruments.ts";
 import { DRUM_VOICES, TRACK_COLORS, parsePitch, newId, noteName, type Note, type Track } from "./core/types.ts";
 
@@ -112,6 +110,7 @@ USAGE
   riffbox take add <file.wav> [--name "Hum"] [--quantize 0.25] [--draft <name>]
   riffbox analyze <file.wav> [--bpm 100] [--quantize 0.25] [--json]
   riffbox import <file.wav> [--name "Clip"]        # add a plain audio clip track
+  riffbox import-midi <file.mid> [--keep-tempo]    # add MIDI tracks (and use the file tempo)
   riffbox mcp                                      # MCP server on stdio (for agents)
   riffbox version
 
@@ -551,6 +550,46 @@ async function main() {
     if (!file) cliError("Usage: riffbox import <file.wav> [--name Clip]");
     const res = importAudioTrack(dir, resolve(file), { draft, name: strFlag(flags, "name") });
     out(flags, res, () => `Imported audio/${res.file} on track ${res.trackId}`);
+    return;
+  }
+
+  if (command === "import-midi") {
+    const file = cmd[1];
+    if (!file) cliError("Usage: riffbox import-midi <file.mid> [--keep-tempo] [--draft <name>]");
+    const path = resolve(file);
+    if (!existsSync(path)) cliError(`No file at ${path}`);
+    let parsed: ReturnType<typeof midiToTracks>;
+    try {
+      parsed = midiToTracks(new Uint8Array(readFileSync(path)));
+    } catch (err) {
+      cliError(`Could not read MIDI: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    if (parsed.tracks.length === 0) cliError("No notes found in that MIDI file");
+    const project = loadProject(dir, draft);
+    const names = new Set(project.tracks.map((t) => t.name));
+    for (const tr of parsed.tracks) {
+      let nm = tr.name;
+      if (names.has(nm)) {
+        let n = 2;
+        while (names.has(`${nm} ${n}`)) n++;
+        nm = `${nm} ${n}`;
+      }
+      names.add(nm);
+      tr.name = nm;
+      project.tracks.push(tr);
+    }
+    const tempoUsed = parsed.bpm !== null && !flags["keep-tempo"];
+    if (tempoUsed) project.bpm = parsed.bpm!;
+    const saved = normalizeProject(project);
+    saveProject(dir, saved, draft);
+    const noteCount = parsed.tracks.reduce((sum, t) => sum + t.notes.length, 0);
+    out(
+      flags,
+      { ok: true, tracks: parsed.tracks.map((t) => ({ id: t.id, name: t.name, kind: t.kind, notes: t.notes.length })), bpm: saved.bpm, notes: noteCount },
+      () =>
+        `Imported ${parsed.tracks.length} track(s), ${noteCount} notes${tempoUsed ? ` at ${saved.bpm} BPM` : ""}: ` +
+        parsed.tracks.map((t) => `${t.name} (${t.kind}, ${t.notes.length})`).join(", "),
+    );
     return;
   }
 
