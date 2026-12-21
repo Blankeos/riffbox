@@ -236,6 +236,7 @@ warnings (human mode prints them to stderr); `analyze` defaults to 100 BPM, not 
 | `riffbox_analyze_audio` | `file`, `bpm?`, `quantize?` | Read-only analysis (defaults to the song BPM). |
 | `riffbox_add_take` | `file`, `name?`, `quantize?`, `draft?` | Stores take, detects melody, appends `<Name> take` + `<Name> melody`. |
 | `riffbox_import_midi` | `file`, `keepTempo?`, `draft?` | Appends tracks from a local `.mid` file (uses file tempo unless `keepTempo`). |
+| `riffbox_earshot` | `file?`, `targetLufs?`, `draft?` | Render in memory and critique: loudness/peaks/stereo/bands/key/tempo/loop/stems + checklist. |
 | `riffbox_place_note` | — | Reference only: note naming, units, presets, drum map. It does **not** place a note. |
 
 ## 🍳 Recipes
@@ -557,6 +558,26 @@ When you stop, leave a short note for the human:
 
 Don't accept your own drafts, don't delete the human's drafts or tracks, and don't leave solos
 or mutes behind in `song.json`.
+
+
+## 👂 Listen back with earshot (do this in a loop)
+
+Don't stop after writing notes — listen. Run `riffbox earshot [--draft <name>] --json` (or MCP
+`riffbox_earshot`) to render the current mix in memory and critique it: LUFS loudness, peak/headroom,
+crest/dynamics, DC offset, stereo balance & mono correlation, frequency-band energy, key/tempo
+hints, loop seam/edge silence, per-track stem levels and a pass/warn/fail checklist. The full
+guide and a fixes cheat-sheet live in **`skills/earshot/SKILL.md`**.
+
+Loop: **draft idea → render/earshot → fix the worst warning → listen again → accept only the
+best take**. Typical fixes: boomy/low-end heavy → lower bass/drums, move bass up an octave or
+switch to pluck; dull → add pluck/lead/bell or hats; quiet → raise master/layer; clipping → lower
+the loudest stem/master; loop clicks → match edges or fade the tail. Also trust taste: a dark pad
+or heavy sub can be the intent — say so.
+
+While the studio is open, your CLI/MCP/file edits appear live in the **Activity** drawer (source
+`agent / file`), drafts update in the sidebar, and playback hot-swaps in place — no reload. Use
+small, clearly-named drafts (`warmer-pad`, `halftime-drums`) so the human can audition and accept
+them easily.
 
 ## 🛠 Working on riffbox itself
 

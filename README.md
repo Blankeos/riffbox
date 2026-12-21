@@ -20,6 +20,8 @@ One song is one folder: a readable `song.json`, a few WAVs, and drafts you can d
 - 🧑‍🤝‍🧑 **Built for humans *and* agents.** Agents sketch ideas in drafts through the CLI, MCP tools, or plain JSON. Nothing reaches `song.json` until you accept it. You audition, hum, scrub, and polish.
 - 🎤 **Hum it, get notes back.** Sing or hum a melody into the studio; riffbox keeps the raw take as an audio clip and snaps the pitch to editable notes on the grid.
 - 🔊 **What you hear is what exports.** No sample packs: every synth and drum is synthesized in code. Studio playback and exports run through the same deterministic renderer — same JSON and sample rate give the same samples. Output is 16-bit stereo 44.1 kHz WAV, stems, and MIDI.
+- 👂 **Earshot listens back.** `riffbox earshot` (CLI, MCP, API, and the Export modal) renders the song in memory and critiques it — LUFS loudness, peaks/clipping, stereo balance, frequency bands, key/tempo hints, loop seams and per-track stem levels — with a checklist you or an agent can act on. See [skills/earshot/SKILL.md](skills/earshot/SKILL.md).
+- ⚡ **Builds live while you watch.** It's the Helium loop, local: ask an agent to "make the drums half-time" or "add a warmer pad", and watch the draft appear and update in place. The server watches the folder, hot-swaps playback while it's running, and logs every edit from you and from agents on disk in the **Activity** drawer.
 - 🏠 **Yours, locally.** `riffbox studio` serves the UI on `127.0.0.1` only. No accounts, no telemetry, no servers to run.
 - 🪶 **Small stack.** Bun + TypeScript, SolidJS + Vite. The core, CLI, and MCP server have zero runtime dependencies, and the whole format fits on one page.
 
@@ -111,9 +113,18 @@ track with the detected notes snapped to 1/16s). Detection is a first pass — s
 [audio takes notes](docs/FORMAT.md#-audio-takes-and-hum-analysis) — so polish the notes in the
 piano roll, or tell an agent to clean them up and build around them.
 
-**📤 Export.** The **Export** modal renders real files into `renders/` next to `song.json` with
-one click each: **Mixdown** (stereo WAV), **Stems** (a WAV per audible track), and **MIDI** —
-then offers them for download. Same renders as `riffbox render`.
+**📤 Export & ears.** The **Export** modal renders real files into `renders/` next to
+`song.json` with one click each: **Mixdown** (stereo WAV), **Stems** (a WAV per audible track),
+and **MIDI** — then offers them for download. Same renders as `riffbox render`. Its **Earshot**
+card listens to the current mix and shows the score, loudness, key/tempo hints and fixes.
+
+![Earshot in the export modal](docs/screenshots/earshot.png)
+
+**📡 Activity.** The pulse button in the top bar opens a live feed of edits — from the studio
+and from files changing on disk (your agent). Drafts appear in the sidebar and playback
+hot-swaps while it runs, no reload.
+
+![Activity drawer](docs/screenshots/activity.png)
 
 **🌗 Theme.** The sun/moon button flips between dark and light; your choice is remembered per
 browser.
@@ -140,7 +151,13 @@ handshake**.
   folder a second later. The agent reads `Hum melody`, keeps your raw take, and drafts chords,
   bass, and a groove around it.
 - **Nothing lands until you say so.** Agents never need write access to your main song — only
-  drafts. The studio reloads from disk automatically when an agent writes a file.
+  drafts. The studio reloads from disk automatically, updates drafts live, hot-swaps playback
+  while playing, and records each agent edit in the **Activity** drawer.
+- **The Helium loop, local.** Talk to your agent the way you'd talk to a co-producer — *"make the
+  drums half-time"*, *"add a warmer pad"*, *"try three basslines as drafts"* — and watch the
+  studio change while you listen. riffbox supplies the files, live sync, drafts and **earshot**
+  listening loop; any harness (Claude Code, Codex, crabcode, …) is the brain. There is no hosted
+  AI backend and no account.
 
 ### 🔌 MCP setup
 
@@ -170,12 +187,13 @@ If your client runs the server from somewhere else, pass the song folder explici
 `bun link`, launch it with Bun instead: `"command": "bun"`, `"args": ["run",
 "/abs/path/to/riffbox/src/cli.ts", "mcp", "--dir", "/abs/path/to/my-song"]`.
 
-The server exposes 15 tools: `riffbox_show`, `riffbox_list_drafts`, `riffbox_create_draft`,
+The server exposes 17 tools: `riffbox_show`, `riffbox_list_drafts`, `riffbox_create_draft`,
 `riffbox_accept_draft`, `riffbox_delete_draft`, `riffbox_add_track`, `riffbox_set_track`,
 `riffbox_remove_track`, `riffbox_add_notes`, `riffbox_set_notes`, `riffbox_clear_notes`,
-`riffbox_render`, `riffbox_analyze_audio`, `riffbox_add_take`, `riffbox_import_midi`, and `riffbox_place_note` (a
-reference card for note names, the drum map, and presets). No MCP? Agents can do the same
-things with the CLI and `--json`, or by editing the JSON files directly.
+`riffbox_render`, `riffbox_analyze_audio`, `riffbox_add_take`, `riffbox_import_midi`,
+`riffbox_earshot` (render + critique), and `riffbox_place_note` (a reference card for note
+names, the drum map, and presets). No MCP? Agents can do the same things with the CLI and
+`--json`, or by editing the JSON files directly.
 
 ### 💬 A sample exchange
 
@@ -228,12 +246,13 @@ that edits a song accepts `--draft <name>` to work on a draft instead of `song.j
 | `riffbox draft list` / `draft new <name> [--from main\|<draft>]` / `draft show <name>` | Inspect and create drafts. |
 | `riffbox draft accept <name>` / `draft rm <name>` | Promote a draft to `song.json` / delete it. |
 | `riffbox render [--draft <name>] [--mode mix\|stems\|midi\|all] [--out <file>]` | Write WAV / stems / MIDI into `renders/`. |
+| `riffbox earshot [file.wav] [--draft <name>] [--target-lufs -14] [--json]` | Listen & critique: LUFS, peaks, stereo, bands, key/tempo, loop seam, stems + checklist. |
 | `riffbox take add <file.wav> [--name Hum] [--quantize 0.25] [--draft <name>]` | Store a WAV take, detect its melody, add `<Name> take` + `<Name> melody` tracks. |
 | `riffbox analyze <file.wav> [--bpm 100] [--quantize 0.25]` | Pitch-analyze a WAV without changing the song. |
 | `riffbox import <file.wav> [--name Clip]` | Add a WAV as a plain audio clip track. |
 | `riffbox import-midi <file.mid> [--keep-tempo]` | Append tracks from a Standard MIDI File (uses its tempo unless `--keep-tempo`). |
 | `riffbox instruments [--json]` | List presets and drum voices. |
-| `riffbox mcp [--dir <folder>]` | MCP server on stdio. |
+| `riffbox mcp [--dir <folder>]` | MCP server on stdio (17 tools including `riffbox_earshot`). |
 
 `riffbox --help` prints the built-in summary; **[docs/CLI.md](docs/CLI.md)** documents every
 flag, JSON output shape, and edge case.

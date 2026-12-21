@@ -330,6 +330,18 @@ song's tempo) and nothing is written to the song folder. Human output lists dete
 { "durationSec": 8.65, "bpm": 100, "quantize": 0.25, "notes": [ … ], "voicedFrames": 77, "totalFrames": 861 }
 ```
 
+### `riffbox earshot [file.wav] [--draft <name>] [--target-lufs -14] [--json]`
+
+Listen and critique. Without a file it renders the song (or `--draft`) in memory with the studio
+renderer (including stems) and returns an `EarshotReport`; with a file it analyzes that WAV (or
+any PCM WAV that `decodeWav` reads). Checks: headroom/clipping, LUFS loudness vs target, crest,
+DC, stereo balance/phase, four spectral-balance heuristics, loop seam/edge silence, tempo sanity
+(informational when the estimator disagrees) and per-stem peak/RMS. `--json` prints the full
+report; human mode prints a readable summary, checklist and "fix first" line. See
+[`skills/earshot/SKILL.md`](../skills/earshot/SKILL.md) for the listening workflow and fixes.
+
+---
+
 ### `riffbox import <file.wav> [--name Clip] [--draft <name>]`
 
 Add a plain audio track: decodes the WAV to measure its length, copies it into `audio/`, and
@@ -378,6 +390,7 @@ protocol messages is written to stdout, so it is safe to launch from an MCP clie
 | `riffbox_clear_notes` | `track`, `draft?` | Remove all notes from a track. | Message text. |
 | `riffbox_render` | `mode?` (`mix`\|`stems`\|`midi`\|`all`), `draft?` | Render files into `renders/` (always 44.1 kHz; no `--out` equivalent). | `{ files: [{ kind, path }] }` JSON. |
 | `riffbox_analyze_audio` | `file`, `bpm?`, `quantize?` | Pitch-analyze a WAV against the project BPM (unless `bpm` given). Read-only. | `{ bpm, durationSec, notes }` JSON. |
+| `riffbox_earshot` | `file?`, `targetLufs?`, `draft?` | Render & critique the song/draft (or analyze a local WAV). | `EarshotReport` JSON. |
 | `riffbox_add_take` | `file`, `name?`, `quantize?`, `draft?` | Store WAV, detect melody, append `<Name> take` + `<Name> melody` tracks. | `{ audioFile, durationSec, notes, audioTrackId, melodyTrackId }` JSON. |
 | `riffbox_place_note` | — | Reference lookup only (despite the name, it does **not** place a note). | JSON with note naming, units, synth presets, and the drum pitch map. |
 
@@ -477,7 +490,9 @@ riffbox render --mode all
 | `DELETE /api/draft/<name>` | Delete a draft. |
 | `POST /api/take?draft=&name=&quantize=` | Upload raw WAV bytes (`Content-Type: audio/wav`, max 60 MB) as a hummed take. |
 | `POST /api/playback` | Render a project body to WAV at 32 kHz for in-browser playback. |
-| `POST /api/render` | Render a project or draft to `renders/`: `{ draft?, project?, modes?: ["mix"\|"stems"\|"midi"], sampleRate? }`. |
+| `POST /api/render` | Render a project or draft to `renders/`: `{ draft?, project?, modes?: ["mix"\|"stems"\|"midi"\|"all"], sampleRate? }`. |
+| `POST /api/earshot` | Listen & critique: `{ draft?, project?, targetLufs? }` → `EarshotReport`. |
+| `GET /api/activity` | Recent activity events (studio edits + external file changes). SSE sends `{type:"activity", event}` live. |
 | `GET /api/audio/<file>` | Serve a file from `audio/`. |
 | `GET /api/renders/<path>` | Serve a file from `renders/`. |
 

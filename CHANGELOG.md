@@ -20,4 +20,11 @@ First public release. A local-first music studio that lives in a folder — for 
   format; `AGENTS.md` has recipes for common musical tasks.
 - **Import**: WAV clips, hummed takes (CLI/MCP), Standard MIDI files (tracks, channels, programs,
   tempo).
+- **Earshot listening loop**: `riffbox earshot` / `riffbox_earshot` / `POST /api/earshot` /
+  Export modal — dependency-free audio critique (BS.1770-style LUFS, peaks/clipping, DC, stereo
+  balance/phase, 8-band spectrum, key/tempo hints, loop seam, stem levels + checklist) and an
+  `earshot` agent skill for compose → listen → revise loops.
+- **Helium-style live collaboration**: SSE file watching with hot-swapped playback, drafts
+  appearing live, automatic change summaries in an **Activity** drawer written by both the
+  studio and external file edits, plus a built-in change log API.
 - **Bundled example**: `examples/midnight-circuit` (plus a `night` draft) and `riffbox init`.
