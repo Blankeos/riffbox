@@ -6,7 +6,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, normalize, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import {
   acceptDraft,
   addTake,
@@ -368,6 +368,7 @@ export function startServer(opts: ServerOptions = {}) {
     });
 
   const errorResponse = (err: unknown) => {
+    if (err instanceof URIError) return json({ error: "Invalid request path" }, 400);
     const message = err instanceof Error ? err.message : String(err);
     const status =
       /does not exist|No song\.json|No track|Unknown .*instrument|already exists|Invalid|must be|Expected|not a WAV|too short|too quiet|too large|requires|Draft name/i.test(
@@ -376,6 +377,14 @@ export function startServer(opts: ServerOptions = {}) {
         ? 400
         : 500;
     return json({ error: message }, status);
+  };
+
+  const readBody = async (req: Request): Promise<any> => {
+    try {
+      return await req.json();
+    } catch {
+      throw new Error("Invalid JSON body");
+    }
   };
 
   const stateFor = (draft?: string | null) => {
@@ -491,19 +500,31 @@ export function startServer(opts: ServerOptions = {}) {
       }
 
       if (method === "POST" && path === "/api/project") {
-        const body = (await req.json()) as { dir?: string };
-        if (!body.dir || typeof body.dir !== "string") {
+        const body = (await readBody(req)) as { dir?: unknown };
+        if (typeof body?.dir !== "string" || !body.dir.trim()) {
           return json({ error: "Project folder is required" }, 400);
         }
         const candidate = resolve(projectsRoot, body.dir);
-        const inRoot = candidate === projectsRoot || candidate.startsWith(projectsRoot + sep);
-        if (candidate !== resolve(dir) && (!inRoot || dirname(candidate) !== projectsRoot)) {
+        const current = resolve(dir);
+        const rel = relative(projectsRoot, candidate);
+        const inRoot = rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+        if (candidate !== current && (!inRoot || dirname(candidate) !== projectsRoot)) {
           return json({ error: "Project must be a folder inside the projects folder" }, 400);
         }
         if (!existsSync(songPath(candidate))) {
           return json({ error: "No song.json in that project folder" }, 400);
         }
-        if (candidate !== resolve(dir)) {
+        // Validate before mutating: a broken song.json must not strand the server on it.
+        let project: RiffProject;
+        try {
+          project = loadProject(candidate);
+        } catch (err) {
+          return json(
+            { error: `Invalid project: ${err instanceof Error ? err.message : String(err)}` },
+            400,
+          );
+        }
+        if (candidate !== current) {
           dir = candidate;
           ensureSongDir(dir);
           activity.length = 0;
@@ -514,7 +535,8 @@ export function startServer(opts: ServerOptions = {}) {
           pushActivity("system", `Switched to project "${basename(dir)}"`, "studio", null);
           broadcast({ type: "project", songDir: dir });
         }
-        return json(stateFor(null));
+        const state = stateFor(null);
+        return json({ ...state, project });
       }
 
       if (method === "GET" && path === "/api/events") {
@@ -539,7 +561,7 @@ export function startServer(opts: ServerOptions = {}) {
       }
 
       if (method === "PUT" && path === "/api/song") {
-        const body = await req.json();
+        const body = await readBody(req);
         const project = normalizeProject(body);
         const prev = readSnap(null);
         lastSelfWrite = Date.now();
@@ -552,7 +574,7 @@ export function startServer(opts: ServerOptions = {}) {
       if (method === "PUT" && path.startsWith("/api/draft/")) {
         const name = decodeURIComponent(path.slice("/api/draft/".length));
         draftPath(dir, name);
-        const body = await req.json();
+        const body = await readBody(req);
         const project = normalizeProject(body);
         const prev = readSnap(name);
         lastSelfWrite = Date.now();
@@ -563,11 +585,17 @@ export function startServer(opts: ServerOptions = {}) {
       }
 
       if (method === "POST" && path === "/api/draft") {
-        const body = (await req.json()) as { name?: string; from?: string | null };
-        if (!body.name) return json({ error: "Draft name is required" }, 400);
-        createDraft(dir, body.name.trim(), body.from && body.from !== "main" ? body.from : null);
+        const body = (await readBody(req)) as { name?: unknown; from?: unknown };
+        if (typeof body?.name !== "string" || !body.name.trim()) {
+          return json({ error: "Draft name is required" }, 400);
+        }
+        if (body.from !== undefined && body.from !== null && typeof body.from !== "string") {
+          return json({ error: "Draft source must be a draft name or main" }, 400);
+        }
+        const from = typeof body.from === "string" && body.from !== "main" ? body.from : null;
+        createDraft(dir, body.name.trim(), from);
         lastSelfWrite = Date.now();
-        pushActivity("draft", `Created draft "${body.name.trim()}" from ${body.from ?? "song"}`, "studio", body.name.trim());
+        pushActivity("draft", `Created draft "${body.name.trim()}" from ${from ?? "song"}`, "studio", body.name.trim());
         broadcast({ type: "changed", scope: "drafts" });
         return json(stateFor(url.searchParams.get("draft")));
       }
@@ -629,7 +657,7 @@ export function startServer(opts: ServerOptions = {}) {
       }
 
       if (method === "POST" && path === "/api/playback") {
-        const body = await req.json();
+        const body = await readBody(req);
         const project = normalizeProject(body);
         const wav = renderToWav(dir, project, 32000);
         return new Response(wav, {
@@ -642,7 +670,7 @@ export function startServer(opts: ServerOptions = {}) {
       }
 
       if (method === "POST" && path === "/api/render") {
-        const body = (await req.json()) as {
+        const body = (await readBody(req)) as {
           draft?: string | null;
           project?: unknown;
           modes?: string[];
@@ -710,7 +738,7 @@ export function startServer(opts: ServerOptions = {}) {
       }
 
       if (method === "POST" && path === "/api/earshot") {
-        const body = (await req.json()) as {
+        const body = (await readBody(req)) as {
           draft?: string | null;
           project?: unknown;
           targetLufs?: number;

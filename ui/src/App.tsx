@@ -83,31 +83,36 @@ export function App() {
     saveTimer = setTimeout(() => void flushSave(), 380);
   };
 
-  const flushSave = async () => {
+  const flushSave = async (): Promise<boolean> => {
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = undefined;
-    const p = project();
-    if (!p) return;
-    const json = JSON.stringify(p);
-    const activeDraft = draft();
-    if (json === lastSavedJson) {
-      if (saveState() !== "error") setSaveState("saved");
-      return;
-    }
-    setSaveState("saving");
-    try {
-      if (activeDraft) await api.saveDraft(activeDraft, p);
-      else await api.saveSong(p);
+    for (;;) {
+      const p = project();
+      if (!p) return true;
+      const json = JSON.stringify(p);
+      const activeDraft = draft();
+      if (json === lastSavedJson) {
+        if (saveState() !== "error") setSaveState("saved");
+        return true;
+      }
+      setSaveState("saving");
+      try {
+        if (activeDraft) await api.saveDraft(activeDraft, p);
+        else await api.saveSong(p);
+      } catch (err) {
+        setSaveState("error");
+        toast(`Couldn't save: ${err instanceof Error ? err.message : String(err)}`, "error");
+        return false;
+      }
       if (draft() === activeDraft) lastSavedJson = json;
       if (JSON.stringify(project()) === json) {
         setSaveState("saved");
         setReloadOffer(false);
-      } else {
-        scheduleSave();
+        return true;
       }
-    } catch (err) {
-      setSaveState("error");
-      toast(`Couldn't save: ${err instanceof Error ? err.message : String(err)}`, "error");
+      // Edits landed while the write was in flight — persist the latest snapshot too.
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = undefined;
     }
   };
 
@@ -275,42 +280,47 @@ export function App() {
       setSidebarOpen(false);
       return;
     }
-    await flushSave();
+    if (!(await flushSave())) return;
     player.stop();
     await loadAll(name);
     setSidebarOpen(false);
   };
 
-  const newDraft = async (rawName: string, from: string | null = draft()) => {
-    await flushSave();
+  const newDraft = async (rawName: string, from: string | null = draft()): Promise<boolean> => {
+    if (!(await flushSave())) return false;
     const name = rawName.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "");
     if (!name) {
       toast("Draft needs a name (letters, numbers, dashes)", "error");
-      return;
+      return false;
     }
     try {
       await api.createDraft(name, from);
       await loadAll(name);
       setBoardTick((n) => n + 1);
       toast(`Draft "${name}" created`, "success");
+      return true;
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error");
+      return false;
     }
   };
 
-  const acceptDraft = async (name: string) => {
-    await flushSave();
+  const acceptDraft = async (name: string): Promise<boolean> => {
+    if (!(await flushSave())) return false;
     try {
       await api.acceptDraft(name);
       await loadAll(null);
       setBoardTick((n) => n + 1);
       toast(`Accepted "${name}" as the song`, "success");
+      return true;
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error");
+      return false;
     }
   };
 
-  const deleteDraft = async (name: string) => {
+  const deleteDraft = async (name: string): Promise<boolean> => {
+    if (!(await flushSave())) return false;
     try {
       await flushSave();
       await api.deleteDraft(name);
@@ -318,8 +328,10 @@ export function App() {
       applyServerState(st, { keepPlayback: draft() !== name });
       setBoardTick((n) => n + 1);
       toast(`Deleted draft "${name}"`, "info");
+      return true;
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error");
+      return false;
     }
   };
 
@@ -337,7 +349,7 @@ export function App() {
     if (projectBusy() || targetDir === state()?.songDir) return;
     setProjectBusy(true);
     try {
-      await flushSave();
+      if (!(await flushSave())) return;
       player.stop();
       const st = await api.switchProject(targetDir);
       applyServerState(st, { fitZoom: true });
@@ -537,12 +549,12 @@ export function App() {
   };
 
   const openHum = async () => {
-    await flushSave();
+    if (!(await flushSave())) return;
     setModal("hum");
   };
 
   const openExport = async () => {
-    await flushSave();
+    if (!(await flushSave())) return;
     setModal("export");
   };
 
@@ -605,7 +617,9 @@ export function App() {
     }
     if (mod && key === "s") {
       e.preventDefault();
-      void flushSave().then(() => toast("Saved", "success"));
+      void flushSave().then((ok) => {
+        if (ok) toast("Saved", "success");
+      });
       return;
     }
     if (mod || e.altKey) return;
