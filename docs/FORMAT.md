@@ -364,10 +364,11 @@ transform on the track name, falling back to the track ID.
   notes are straight. Apply swing in your DAW or keep it in riffbox.
 
 **CLI `render` flags.** `--mode mix|stems|midi|all` (default `mix`), `--draft <name>`,
-`--out <path>`. `--out` replaces the mix path or the MIDI path for single-file modes; stems
-always go to `renders/stems/`. Don't combine `--out` with `--mode all` — the mix and MIDI would
-both be written to that path. Missing-audio warnings are printed to stderr in human mode; the
-`--json` result is `{ "ok": true, "files": [{ "kind", "path" }] }`.
+`--out <path>`. `--out` replaces the mix path or the MIDI path for single-file modes (`mix` or
+`midi`); stems always go to `renders/stems/`. `--out` with `--mode all` is rejected. Missing-audio
+warnings are printed to stderr in human mode; the `--json` result is
+`{ "ok": true, "files": [{ "kind", "path" }], "warnings"?: [string] }` (the `warnings` key is
+present only when something is missing).
 
 ---
 

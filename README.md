@@ -36,14 +36,17 @@ Requirements: [Bun](https://bun.sh) 1.3+ (tested on 1.4).
 ```sh
 git clone https://github.com/Blankeos/riffbox.git
 cd riffbox
-bun install
-bun link            # puts `riffbox` on your PATH (the studio UI is prebuilt in ui/dist)
+bun link            # puts `riffbox` on your PATH; no install step needed (the studio UI is prebuilt in ui/dist)
 
-cd ..               # keep your songs outside the riffbox checkout
+cd ..               # keep your songs outside the riffbox checkout; sibling songs show up in the project switcher
 riffbox init my-song     # demo song "Midnight Circuit" + a "night" draft
 cd my-song
-riffbox studio           # opens http://127.0.0.1:4173
+riffbox studio           # opens http://127.0.0.1:4173 (add --no-open to skip the browser)
 ```
+
+No `bun install` is needed to run riffbox — only for tests, typechecking, and UI development.
+If `riffbox` isn't found after `bun link`, open a new shell (or use `~/.bun/bin/riffbox` / `bun run /path/to/riffbox/src/cli.ts …`).
+`bunx riffbox` does **not** work yet: riffbox isn't published to npm.
 
 You now have a folder called `my-song`:
 
@@ -57,13 +60,14 @@ my-song/
 
 Prefer a blank page? `riffbox init my-song --empty --name "My Song" --bpm 112 --bars 8` gives you
 a Drums track and a Keys track and nothing else. Run `riffbox --help` for every command, or
-check [docs/CLI.md](docs/CLI.md). (Once riffbox is published to npm, `bunx riffbox …` works the
-same as a linked install.)
+check [docs/CLI.md](docs/CLI.md).
 
-💡 **Using an AI agent?** Link it this repo and say:
+💡 **Using an AI agent?** Point it at this repo and say:
 
-> *Read [AGENTS.md](AGENTS.md), install riffbox if needed (`bun install && bun link`), and make
-> the music for my game in `music/` using drafts. Render a mix and tell me what to audition.*
+> *Read the riffbox [AGENTS.md](https://github.com/Blankeos/riffbox/blob/main/AGENTS.md), install
+> riffbox if it isn't on PATH (`git clone https://github.com/Blankeos/riffbox.git ~/riffbox && cd
+> ~/riffbox && bun link`), and make the music for my game in `music/` using drafts. Render a mix,
+> run earshot, and tell me what to audition.*
 
 That's the whole setup. The agent installs the CLI, runs `riffbox init`, composes tracks/drums
 in named drafts, renders WAV/MIDI, runs earshot critiques, and tells you what to listen to.
@@ -262,8 +266,8 @@ that edits a song accepts `--draft <name>` to work on a draft instead of `song.j
 | `riffbox init [folder] [--empty] [--name] [--bpm] [--bars]` | Create a song folder (demo song, or an empty two-track skeleton with `--empty`). |
 | `riffbox studio [--port 4173] [--no-open]` | Serve the studio on `127.0.0.1`. |
 | `riffbox show [--draft <name>] [--json]` | Print the summary or the full normalized project. |
-| `riffbox track add <name> [--kind synth\|drums\|audio] [--instrument <id>] [--volume] [--pan]` | Add a track. |
-| `riffbox track set <track> [--name] [--instrument] [--volume] [--pan] [--mute\|--unmute] [--solo\|--unsolo]` | Change a track. |
+| `riffbox track add <name> [--kind synth\|drums\|audio] [--instrument <id>] [--volume] [--pan] [--color]` | Add a track. |
+| `riffbox track set <track> [--name] [--instrument] [--volume] [--pan] [--color] [--mute\|--unmute] [--solo\|--unsolo]` | Change a track. |
 | `riffbox track rm <track>` / `riffbox track ls` | Remove / list tracks. |
 | `riffbox notes ls <track>` | List notes (`--json` for raw pitches and IDs). |
 | `riffbox notes add <track> --pitch C4 --start 0 --length 1 [--velocity 0.8]` | Add one note. |
@@ -274,12 +278,14 @@ that edits a song accepts `--draft <name>` to work on a draft instead of `song.j
 | `riffbox draft accept <name>` / `draft rm <name>` | Promote a draft to `song.json` / delete it. |
 | `riffbox render [--draft <name>] [--mode mix\|stems\|midi\|all] [--out <file>]` | Write WAV / stems / MIDI into `renders/`. |
 | `riffbox earshot [file.wav] [--draft <name>] [--target-lufs -14] [--json]` | Listen & critique: LUFS, peaks, stereo, bands, key/tempo, loop seam, stems + checklist. |
-| `riffbox take add <file.wav> [--name Hum] [--quantize 0.25] [--draft <name>]` | Store a WAV take, detect its melody, add `<Name> take` + `<Name> melody` tracks. |
+| `riffbox take add <file.wav> [--name Voice] [--quantize 0.25] [--draft <name>]` | Store a WAV take, detect its melody, add `<Name> take` + `<Name> melody` tracks. (`--name Hum` gives `Hum take` / `Hum melody`.) |
+| `riffbox take store <file.wav> [--name take]` | Copy a WAV into `audio/` without editing the song. |
 | `riffbox analyze <file.wav> [--bpm 100] [--quantize 0.25]` | Pitch-analyze a WAV without changing the song. |
 | `riffbox import <file.wav> [--name Clip]` | Add a WAV as a plain audio clip track. |
-| `riffbox import-midi <file.mid> [--keep-tempo]` | Append tracks from a Standard MIDI File (uses its tempo unless `--keep-tempo`). |
+| `riffbox import-midi <file.mid> [--keep-tempo] [--draft <name>]` | Append tracks from a Standard MIDI File (uses its tempo unless `--keep-tempo`). |
 | `riffbox instruments [--json]` | List presets and drum voices. |
 | `riffbox mcp [--dir <folder>]` | MCP server on stdio (17 tools including `riffbox_earshot`). |
+| `riffbox version` | Print the version. |
 
 `riffbox --help` prints the built-in summary; **[docs/CLI.md](docs/CLI.md)** documents every
 flag, JSON output shape, and edge case.
@@ -385,7 +391,7 @@ details.
 ## 🛠 Development
 
 ```sh
-bun install             # core / CLI / MCP dependencies
+bun install             # dev dependencies (typecheck + tests); not needed just to run riffbox
 (cd ui && bun install)  # studio UI dependencies (separate package.json + lockfile)
 bun test                # core, CLI, MCP, and server tests
 bun run typecheck       # tsc over the UI and the server/CLI/core

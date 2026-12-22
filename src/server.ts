@@ -146,7 +146,7 @@ function summariseChange(prev: RiffProject | null, next: RiffProject | null): st
 export function startServer(opts: ServerOptions = {}) {
   let dir = songDir(opts.dir);
   if (!existsSync(songPath(dir))) {
-    throw new Error(`No song.json in ${dir}. Run \`riffbox init\` first.`);
+    throw new Error(`No song.json in ${dir}. Run \`riffbox init\` first, or pass \`--dir <song-folder>\`.`);
   }
   ensureSongDir(dir);
   const projectsRoot = resolve(opts.projectsDir ?? process.env.RIFFBOX_PROJECTS_DIR ?? dirname(dir));
