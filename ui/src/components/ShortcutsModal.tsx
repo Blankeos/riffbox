@@ -1,63 +1,15 @@
 import { For } from "solid-js";
 import { Modal } from "./Modal";
+import { modKeyLabel, shortcutGroups } from "../lib/keyboard";
 
-interface Shortcut {
-  keys: string[];
-  label: string;
+function platformName(): string {
+  if (typeof navigator === "undefined") return "";
+  return navigator.platform || navigator.userAgent || "";
 }
-interface Group {
-  title: string;
-  rows: Shortcut[];
-}
-
-const GROUPS: Group[] = [
-  {
-    title: "Transport",
-    rows: [
-      { keys: ["Space"], label: "Play / pause" },
-      { keys: ["Home"], label: "Back to start" },
-      { keys: ["←", "→"], label: "Scrub one beat" },
-      { keys: ["Shift", "←", "→"], label: "Scrub one bar" },
-      { keys: ["L"], label: "Loop song" },
-      { keys: ["R"], label: "Hum or sing a melody" },
-      { keys: ["E"], label: "Export audio / MIDI" },
-      { keys: ["B"], label: "Toggle drafts board" },
-    ],
-  },
-  {
-    title: "Tracks",
-    rows: [
-      { keys: ["1"], label: "Jump to track 1–9" },
-      { keys: ["↑", "↓"], label: "Previous / next track" },
-      { keys: ["M"], label: "Mute selected track" },
-      { keys: ["S"], label: "Solo selected track" },
-    ],
-  },
-  {
-    title: "Notes",
-    rows: [
-      { keys: ["←", "→"], label: "Nudge note by snap" },
-      { keys: ["↑", "↓"], label: "Transpose one semitone" },
-      { keys: ["Shift", "↑", "↓"], label: "Transpose one octave" },
-      { keys: ["Shift", "←", "→"], label: "Shorten / lengthen note" },
-      { keys: ["D"], label: "Duplicate selected note" },
-      { keys: ["Delete"], label: "Remove selected note" },
-      { keys: ["Esc"], label: "Deselect note" },
-    ],
-  },
-  {
-    title: "Studio",
-    rows: [
-      { keys: ["⌘", "Z"], label: "Undo" },
-      { keys: ["⇧", "⌘", "Z"], label: "Redo" },
-      { keys: ["⌘", "S"], label: "Save now" },
-      { keys: ["T"], label: "Toggle light / dark" },
-      { keys: ["?"], label: "This shortcut sheet" },
-    ],
-  },
-];
 
 export function ShortcutsModal(props: { onClose: () => void }) {
+  const mod = modKeyLabel(platformName());
+  const groups = shortcutGroups(mod);
   return (
     <Modal
       onClose={props.onClose}
@@ -66,7 +18,7 @@ export function ShortcutsModal(props: { onClose: () => void }) {
       wide
     >
       <div class="keys-grid">
-        <For each={GROUPS}>
+        <For each={groups}>
           {(group) => (
             <section class="keys-group" aria-label={group.title}>
               <h3 class="keys-title">{group.title}</h3>
@@ -93,6 +45,20 @@ export function ShortcutsModal(props: { onClose: () => void }) {
           )}
         </For>
       </div>
+      <p
+        class="hint"
+        style={{
+          "margin-top": "14px",
+          "line-height": "1.55",
+          "white-space": "normal",
+          overflow: "visible",
+          "text-overflow": "clip",
+        }}
+      >
+        Typing in a field or choosing from a menu keeps its own keys. Tab to a button and Space or Enter
+        activates it; after a mouse click, Space plays. While a note is selected, Tab and Shift+Tab cycle
+        notes on that track.
+      </p>
     </Modal>
   );
 }

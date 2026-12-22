@@ -117,11 +117,16 @@ editor:
 - **Synth → piano roll.** Click to add a note, drag to move, double-click to remove. Snap
   selector (1/4, 1/8, 1/16, 1/32), zoom slider, `Delete` removes the selected note.
 - **Keyboard-fast.** Press `?` (or the keyboard button in the top bar) for the full shortcut
-  sheet. `Space` plays, `Home` returns to the start, `←`/`→` scrub by beat (`Shift` = bar), `1–9`
-  jump to a track, `↑`/`↓` cycle tracks, `M`/`S` mute/solo, `R` hums, `E` exports, `L` loops,
-  `T` flips the theme, `B` opens the drafts board. Select a note in the piano roll and use `←`/`→` to nudge by snap,
-  `↑`/`↓` to transpose (`Shift` = octave), `Shift`+`←`/`→` to resize, `D` to duplicate, and
-  `Delete` to remove.
+  sheet. `Space` plays — after mouse clicks too; a button focused with `Tab` keeps `Space`/`Enter`
+  for itself — `Home` returns to the start, `←`/`→` scrub by beat (`Shift` = bar), `1–9` jump to
+  tracks 1–9, `0` jumps to track 10 and `Shift`+`1–9` to tracks 11–19, `↑`/`↓` cycle through all
+  tracks, `M`/`S` mute/solo, `R` hums, `E` exports, `L` loops, `T` flips the theme, and `B` opens
+  the drafts board (`Esc` takes you back). `⌘S` / `Ctrl+S` saves from anywhere, even while a
+  field has focus. Select a note in the piano roll and use `←`/`→` to nudge by snap, `↑`/`↓` to
+  transpose (`Shift` = octave), `Shift`+`←`/`→` to resize, `Tab`/`Shift`+`Tab` to move to the
+  next/previous note, `D` to duplicate, and `Delete`/`Backspace` to remove; rapid edits of the
+  same kind collapse into one undo step, and boundary nudges don't add empty history. `Esc`
+  deselects the note, closes the activity drawer or exits a text field.
 
 ![keyboard shortcuts](docs/screenshots/shortcuts.png)
 - **Drums → step grid.** One row per kit voice (kick, snare, clap, rim, closed/open hat, toms,
