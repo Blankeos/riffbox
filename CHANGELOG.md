@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Studio visual refresh**: Instrument Sans / Instrument Serif / DM Mono bundled locally, a warmer
+- **Studio visual refresh**: Instrument Sans + DM Mono bundled locally, a warmer
   botanical ink palette with a volt-lime signal accent in dark and olive in light, custom pill-track
   range sliders, restyled selects and inputs, grain overlay, refreshed track palette, logo and favicon.
 - **Keyboard-fast editing**: `?` (or the top-bar keyboard button) opens a shortcut sheet. Nudge,

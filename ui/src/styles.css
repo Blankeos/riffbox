@@ -13,20 +13,6 @@
   src: url("/fonts/InstrumentSans-Italic.woff2") format("woff2");
 }
 @font-face {
-  font-family: "Instrument Serif";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("/fonts/InstrumentSerif.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Instrument Serif";
-  font-style: italic;
-  font-weight: 400;
-  font-display: swap;
-  src: url("/fonts/InstrumentSerif-Italic.woff2") format("woff2");
-}
-@font-face {
   font-family: "DM Mono";
   font-style: normal;
   font-weight: 400;
@@ -43,7 +29,6 @@
 
 :root {
   --font-sans: "Instrument Sans", "Avenir Next", system-ui, -apple-system, sans-serif;
-  --font-display: "Instrument Serif", Georgia, "Times New Roman", serif;
   --font-mono: "DM Mono", "SF Mono", ui-monospace, Menlo, monospace;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -552,8 +537,11 @@ select:focus-visible,
   background: var(--panel);
 }
 .draft-row.active {
-  background: var(--panel-2);
-  border-color: var(--border);
+  background: color-mix(in oklab, var(--accent) 9%, var(--panel));
+  border-color: transparent;
+}
+.draft-row.active .draft-name {
+  font-weight: 650;
 }
 .draft-dot {
   width: 6px;
@@ -2139,28 +2127,28 @@ body::after {
 .brand-name {
   display: inline-flex;
   align-items: baseline;
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: 22px;
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 17px;
   line-height: 1;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.04em;
 }
 .brand-name span {
   color: var(--accent);
-  font-style: italic;
-  margin-left: 1px;
+  font-weight: 600;
+  margin-left: 0;
 }
 
 .title-input {
   width: 188px;
   flex: 0 1 188px;
-  height: 34px;
+  height: 32px;
   padding: 0 9px;
   border-radius: 9px;
-  font-family: var(--font-display);
-  font-size: 19px;
-  font-weight: 400;
-  letter-spacing: -0.008em;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: 1;
 }
 .title-input:hover {
@@ -2363,17 +2351,27 @@ body::after {
   margin-bottom: 1px;
 }
 .track-row:hover {
-  background: var(--panel);
+  background: color-mix(in oklab, var(--panel) 78%, transparent);
 }
 .track-row.active {
-  background: var(--panel-2);
-  border-color: var(--border);
+  background: color-mix(in oklab, var(--accent) 10%, var(--panel));
+  border-color: transparent;
+}
+.track-row.active .track-name {
+  color: var(--text);
+}
+.track-row.active .track-kind {
+  color: var(--muted);
 }
 .track-swatch {
   width: 9px;
   height: 9px;
   border-radius: 3px;
-  box-shadow: 0 0 0 2px color-mix(in oklab, var(--track-ring, #888) 0%, transparent);
+  transition: box-shadow 160ms var(--ease), transform 160ms var(--ease);
+}
+.track-row.active .track-swatch {
+  transform: scale(1.15);
+  box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 4px color-mix(in oklab, var(--accent) 32%, transparent);
 }
 .track-name {
   font-size: 12.5px;
@@ -2732,6 +2730,23 @@ input[type="range"]::-moz-range-thumb {
 input[type="range"]:hover::-moz-range-thumb {
   background: var(--accent);
 }
+html[data-theme="light"] input[type="range"]::-webkit-slider-thumb {
+  background: var(--accent);
+  border-color: var(--panel);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 55%, black), 0 2px 5px rgba(0, 0, 0, 0.15);
+}
+html[data-theme="light"] input[type="range"]:hover::-webkit-slider-thumb,
+html[data-theme="light"] input[type="range"]:focus-visible::-webkit-slider-thumb {
+  background: color-mix(in oklab, var(--accent) 86%, var(--text));
+}
+html[data-theme="light"] input[type="range"]::-moz-range-thumb {
+  background: var(--accent);
+  border-color: var(--panel);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 55%, black), 0 2px 5px rgba(0, 0, 0, 0.15);
+}
+html[data-theme="light"] input[type="range"]:hover::-moz-range-thumb {
+  background: color-mix(in oklab, var(--accent) 86%, var(--text));
+}
 .insp-field input[type="range"],
 .slider-row input[type="range"] {
   width: 100%;
@@ -2793,11 +2808,11 @@ input[type="range"]:hover::-moz-range-thumb {
   margin-bottom: 12px;
 }
 .modal-head h2 {
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 400;
-  line-height: 1.05;
-  letter-spacing: -0.01em;
+  font-family: var(--font-sans);
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
 }
 .modal-head p {
   margin-top: 6px;
@@ -2933,10 +2948,10 @@ input[type="range"]:hover::-moz-range-thumb {
   padding: 15px 14px 4px;
 }
 .activity-title {
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: 22px;
-  letter-spacing: -0.01em;
+  font-family: var(--font-sans);
+  font-weight: 650;
+  font-size: 14.5px;
+  letter-spacing: -0.015em;
 }
 .activity-title svg {
   color: var(--accent);
