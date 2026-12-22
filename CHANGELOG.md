@@ -16,6 +16,11 @@
   transpose (Shift = octave), resize, duplicate (`D`) and delete selected notes from the keyboard;
   `1–9` jump to tracks, `↑`/`↓` cycle tracks, `←`/`→` scrub (`Shift` = bar), `M`/`S` mute/solo,
   `R` hum, `E` export, `L` loop, `T` theme, `Home` rewind.
+- **Reliability sweep**: project switches validate the target before changing the active folder
+  and reject malformed bodies cleanly; board load/error/retry, cancelable audition, focusable
+  project menu; save-failure guards and draft-delete save races fixed; render/MCP args validated;
+  MIDI unicode/format-0/audio-track fixes; earshot key/seam/warnings fixes; empty stems skipped;
+  unique track names, `import-midi --keep-tempo`, 512-bar UI cap and loop re-enable fixed.
 - **Keyboard audit**: `0` and `Shift`+`1–9` now reach tracks 10–19; `Tab`/`Shift`+`Tab` hop
   between notes while one is selected; `Esc` leaves the board, exits a focused text field, or
   closes panels; `⌘S`/`Ctrl+S` saves even inside a field. Mouse clicks no longer park focus on
