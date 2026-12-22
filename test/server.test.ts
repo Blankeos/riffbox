@@ -317,6 +317,96 @@ describe("riffbox server API", () => {
     expect((await api("/api/take", { method: "POST", headers: { "Content-Type": "text/plain" }, body: takeBody })).status).toBe(400);
   });
 
+  test("switching to a broken or missing project fails cleanly without leaving the current one", async () => {
+    const parent = makeTmpDir("studio-broken");
+    const good = join(parent, "good");
+    const corrupt = join(parent, "corrupt");
+    const invalid = join(parent, "invalid");
+    const empty = join(parent, "empty");
+    mkdirSync(good, { recursive: true });
+    mkdirSync(corrupt, { recursive: true });
+    mkdirSync(invalid, { recursive: true });
+    mkdirSync(empty, { recursive: true });
+    writeFileSync(join(good, "song.json"), JSON.stringify({ ...baseSong, name: "Good Song" }, null, 2));
+    writeFileSync(join(corrupt, "song.json"), "{not json");
+    writeFileSync(
+      join(invalid, "song.json"),
+      JSON.stringify({ ...baseSong, tracks: [{ ...baseSong.tracks[0], instrument: "nope" }] }),
+    );
+    const srv2 = startServer({ dir: good, projectsDir: parent, port: 0, quiet: true });
+    try {
+      const call = (path: string, init?: RequestInit) => fetch(`${srv2.url}${path}`, init);
+      const post = (path: string, body: unknown) =>
+        call(path, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) });
+
+      // Corrupt and schema-invalid sibling projects are rejected...
+      const badCorrupt = await post("/api/project", { dir: corrupt });
+      expect(badCorrupt.status).toBe(400);
+      expect((await readJson(badCorrupt)).error).toContain("Invalid project");
+      const badInvalid = await post("/api/project", { dir: invalid });
+      expect(badInvalid.status).toBe(400);
+      expect((await readJson(badInvalid)).error).toContain("Invalid project");
+      const missing = await post("/api/project", { dir: empty });
+      expect(missing.status).toBe(400);
+      expect((await readJson(missing)).error).toContain("No song.json");
+      const notDir = await post("/api/project", { dir: join(parent, "nope") });
+      expect(notDir.status).toBe(400);
+
+      // ...and none of them stranded the server on a broken folder.
+      const health = await readJson(await call("/api/health"));
+      expect(health.dir).toBe(good);
+      const state = await readJson(await call("/api/state"));
+      expect(state.songDir).toBe(good);
+      expect(state.project.name).toBe("Good Song");
+      const projects = await readJson(await call("/api/projects"));
+      expect(projects.current).toBe(good);
+      expect(projects.projects.map((p: any) => p.name)).toEqual(["good"]);
+      const board = await call("/api/board");
+      expect(board.status).toBe(200);
+      expect((await readJson(board)).main.name).toBe("Good Song");
+
+      // Malformed request bodies are client errors, not 500s.
+      const malformed = await call("/api/project", {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: "{bad",
+      });
+      expect(malformed.status).toBe(400);
+      const noDir = await post("/api/project", { dir: 5 });
+      expect(noDir.status).toBe(400);
+      const badDraft = await post("/api/draft", { name: 123 });
+      expect(badDraft.status).toBe(400);
+      expect((await readJson(badDraft)).error).toContain("Draft name is required");
+      const badFrom = await post("/api/draft", { name: "alt", from: 7 });
+      expect(badFrom.status).toBe(400);
+      const badPath = await call("/api/draft/%E0%A4%A", { method: "DELETE" });
+      expect(badPath.status).toBe(400);
+
+      // Drafts created by agents show up on the board, and unreadable drafts are skipped.
+      const created = await post("/api/draft", { name: "alt" });
+      expect(created.status).toBe(200);
+      writeFileSync(join(good, "drafts", "broken.json"), "{not json");
+      const fullBoard = await readJson(await call("/api/board"));
+      expect(fullBoard.drafts.map((d: any) => d.name)).toEqual(["alt"]);
+      expect(fullBoard.drafts[0].project.name).toBe("Good Song");
+      expect(typeof fullBoard.mainMtimeMs).toBe("number");
+
+      // Switching by relative folder name or absolute path works for valid siblings.
+      const betaDir = join(parent, "beta");
+      mkdirSync(betaDir, { recursive: true });
+      writeFileSync(join(betaDir, "song.json"), JSON.stringify({ ...baseSong, name: "Beta Song" }, null, 2));
+      const rel = await post("/api/project", { dir: "beta" });
+      expect(rel.status).toBe(200);
+      expect((await readJson(rel)).songDir).toBe(betaDir);
+      const back = await post("/api/project", { dir: good });
+      expect(back.status).toBe(200);
+      expect((await readJson(back)).project.name).toBe("Good Song");
+    } finally {
+      srv2.stop();
+      removeDir(parent);
+    }
+  });
+
   test("projects list, drafts board, and switching projects stay inside the projects folder", async () => {
     const parent = makeTmpDir("studio");
     const alpha = join(parent, "alpha");
