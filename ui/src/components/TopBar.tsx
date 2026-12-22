@@ -75,7 +75,7 @@ export function TopBar(props: Props) {
   };
   const commitBars = (el: HTMLInputElement) => {
     const v = Number(el.value);
-    if (Number.isFinite(v)) props.onBars(Math.max(1, Math.min(128, Math.round(v))));
+    if (Number.isFinite(v)) props.onBars(Math.max(1, Math.min(512, Math.round(v))));
     else el.value = String(props.project.bars);
   };
 
@@ -141,7 +141,7 @@ export function TopBar(props: Props) {
           <input
             type="number"
             min="1"
-            max="128"
+            max="512"
             step="1"
             value={props.project.bars}
             aria-label="Song length in bars"

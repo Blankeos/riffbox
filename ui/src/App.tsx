@@ -1,6 +1,6 @@
 import { batch, createEffect, createMemo, createSignal, onCleanup, onMount, Show } from "solid-js";
 import type { DraftInfo, ProjectInfo, RiffProject, ServerState, Track, TrackKind } from "./types";
-import { clamp, newId, songBeats, TRACK_PALETTE } from "./types";
+import { clamp, newId, songBeats, TRACK_PALETTE, uniqueTrackName } from "./types";
 import * as api from "./lib/api";
 import { createPlayer } from "./lib/player";
 import { TopBar } from "./components/TopBar";
@@ -312,6 +312,7 @@ export function App() {
 
   const deleteDraft = async (name: string) => {
     try {
+      await flushSave();
       await api.deleteDraft(name);
       const st = await api.fetchState(draft() === name ? null : draft());
       applyServerState(st, { keepPlayback: draft() !== name });
@@ -471,13 +472,8 @@ export function App() {
       const label = state()?.instruments.synth.find((i) => i.id === instrument)?.name;
       name = label ?? "Synth";
     }
-    // Ensure unique name.
-    const names = new Set(p.tracks.map((t) => t.name));
-    if (names.has(name)) {
-      let n = 2;
-      while (names.has(`${name} ${n}`)) n++;
-      name = `${name} ${n}`;
-    }
+    // Ensure unique name (case-insensitive, matching CLI/MCP lookup).
+    name = uniqueTrackName(p.tracks, name);
     const id = newId("t");
     const track: Track = {
       id,

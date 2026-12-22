@@ -1,6 +1,6 @@
 import { createEffect, createSignal, For, Show } from "solid-js";
 import type { InstrumentInfo, RiffProject, Track } from "../types";
-import { TRACK_PALETTE, newId } from "../types";
+import { TRACK_PALETTE, newId, uniqueTrackName } from "../types";
 import { Range } from "./Range";
 
 interface Props {
@@ -66,7 +66,17 @@ export function Inspector(props: Props) {
                   value={track().name}
                   spellcheck={false}
                   onChange={(e) => {
-                    const name = e.currentTarget.value.trim() || track().name;
+                    const name = e.currentTarget.value.trim();
+                    const current = track().name;
+                    const clash =
+                      name &&
+                      props.project.tracks.some(
+                        (t) => t.id !== track().id && t.name.toLowerCase() === name.toLowerCase(),
+                      );
+                    if (!name || clash) {
+                      e.currentTarget.value = current;
+                      return;
+                    }
                     patchTrack((t) => {
                       t.name = name;
                     });
@@ -191,7 +201,7 @@ export function Inspector(props: Props) {
                       if (!src) return;
                       const copy = structuredClone(src);
                       copy.id = newId("t");
-                      copy.name = `${src.name} copy`;
+                      copy.name = uniqueTrackName(p.tracks, `${src.name} copy`);
                       copy.notes = copy.notes.map((n) => ({ ...n, id: newId("n") }));
                       copy.clips = (copy.clips ?? []).map((c) => ({ ...c, id: newId("c") }));
                       const idx = p.tracks.findIndex((tr) => tr.id === id);

@@ -179,6 +179,24 @@ export function songBeats(p: RiffProject): number {
   return Math.max(1, p.bars * p.beatsPerBar);
 }
 
+/** Unique track name within the song, ignoring case ("Bass" -> "Bass 2"). */
+export function uniqueTrackName(tracks: { name: string }[], desired: string, exceptIndex = -1): string {
+  const base = desired.trim().slice(0, 80) || "Track";
+  const taken = new Set(
+    tracks.filter((_, i) => i !== exceptIndex).map((t) => t.name.toLowerCase()),
+  );
+  if (!taken.has(base.toLowerCase())) return base;
+  let n = 2;
+  let suffix = ` ${n}`;
+  let candidate = `${base.slice(0, 80 - suffix.length)}${suffix}`;
+  while (taken.has(candidate.toLowerCase())) {
+    n++;
+    suffix = ` ${n}`;
+    candidate = `${base.slice(0, 80 - suffix.length)}${suffix}`;
+  }
+  return candidate;
+}
+
 export function formatTime(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) sec = 0;
   const m = Math.floor(sec / 60);

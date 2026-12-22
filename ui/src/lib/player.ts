@@ -158,9 +158,20 @@ export function createPlayer() {
   }
 
   function setLoop(on: boolean) {
+    if (on === loop) return;
+    const wasPlaying = playing();
+    const pos = wasPlaying ? currentPosition() : offsetSec;
     loop = on;
     setLooping(on);
-    if (source) source.loop = on;
+    if (wasPlaying) startSource(pos);
+  }
+
+  function currentPosition(): number {
+    if (!ctx || !buffer) return offsetSec;
+    const total = buffer.duration;
+    let pos = offsetSec + (ctx.currentTime - startedAtCtx);
+    if (loop) pos = total > 0 ? pos % total : 0;
+    return Math.min(pos, total);
   }
 
   function dispose() {
