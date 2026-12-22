@@ -210,6 +210,17 @@ export function renderProject(project: RiffProject, opts: RenderOptions = {}): R
       cache,
     );
     r.warnings.forEach((w) => warnings.add(w));
+    let audibleOutput = false;
+    for (let i = 0; i < lengthSamples; i++) {
+      if (r.left[i] !== 0 || r.right[i] !== 0) {
+        audibleOutput = true;
+        break;
+      }
+    }
+    if (!audibleOutput) {
+      stems[track.id] = { left: new Float32Array(0), right: new Float32Array(0) };
+      continue;
+    }
     stems[track.id] = { left: r.left, right: r.right };
     for (let i = 0; i < lengthSamples; i++) {
       left[i] += r.left[i];

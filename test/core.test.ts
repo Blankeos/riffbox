@@ -456,6 +456,34 @@ describe("renderProject", () => {
     expect(peak(mutedSolo.stems.a.left)).toBe(0);
   });
 
+  test("empty or silent tracks get empty stems so no silent stem files are exported", () => {
+    const tiny = tinyProject();
+    const withEmpty: RiffProject = {
+      ...tiny,
+      tracks: [
+        ...tiny.tracks,
+        { id: "empty", name: "Empty", kind: "synth", instrument: "keys", volume: 1, pan: 0, notes: [] },
+        {
+          id: "missing",
+          name: "Missing",
+          kind: "audio",
+          volume: 1,
+          pan: 0,
+          notes: [],
+          clips: [{ id: "c1", audio: "gone.wav", start: 0, length: 1 }],
+        },
+      ],
+    };
+    const r = renderProject(withEmpty, { loadAudio: () => null });
+    expect(r.warnings).toEqual(["audio/gone.wav is missing"]);
+    expect(r.stems.empty.left.length).toBe(0);
+    expect(r.stems.empty.right.length).toBe(0);
+    expect(r.stems.missing.left.length).toBe(0);
+    expect(r.stems.a.left.length).toBe(r.left.length);
+    // The mix is still exactly the sum of the audible tracks.
+    expect(maxDiff(r.left, renderProject(tiny, { master: false }).left)).toBeLessThan(1e-6);
+  });
+
   test("stems sum back to the mix and master volume scales the mix only", () => {
     const tiny = tinyProject();
     const mix = renderProject(tiny, { master: false });
