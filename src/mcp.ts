@@ -229,13 +229,17 @@ function noteFromInput(raw: any): Note {
   };
 }
 
-function renderFiles(dir: string, draft: string | null, mode: string): { files: { kind: string; path: string }[] } {
+function renderFiles(dir: string, draft: string | null, mode: string): { files: { kind: string; path: string }[]; warnings?: string[] } {
+  if (!["mix", "stems", "midi", "all"].includes(mode)) {
+    throw new Error("mode must be mix, stems, midi or all");
+  }
   const project = loadProject(dir, draft);
   const modes = mode === "all" ? ["mix", "stems", "midi"] : [mode];
   const slug = project.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "song";
   const rendersDir = join(dir, "renders");
   mkdirSync(rendersDir, { recursive: true });
   const files: { kind: string; path: string }[] = [];
+  const warnings: string[] = [];
   const loadAudio = (name: string) => {
     try {
       const p = audioPath(dir, name);
@@ -246,6 +250,7 @@ function renderFiles(dir: string, draft: string | null, mode: string): { files: 
   };
   if (modes.includes("mix") || modes.includes("stems")) {
     const audio = renderProject(project, { loadAudio });
+    warnings.push(...audio.warnings);
     if (modes.includes("mix")) {
       const out = join(rendersDir, `${slug}-mix.wav`);
       writeFileSync(out, encodeWav([audio.left, audio.right], audio.sampleRate));
@@ -269,7 +274,17 @@ function renderFiles(dir: string, draft: string | null, mode: string): { files: 
     writeFileSync(out, projectToMidi(project));
     files.push({ kind: "midi", path: out });
   }
-  return { files };
+  return { files, ...(warnings.length ? { warnings } : {}) };
+}
+
+function requireString(args: Json, key: string): string {
+  if (typeof args[key] !== "string" || !args[key].trim()) throw new Error(`${key} is required`);
+  return args[key];
+}
+
+function requireNotes(args: Json): Note[] {
+  if (!Array.isArray(args.notes)) throw new Error("notes must be an array of {pitch, start, length, velocity}");
+  return args.notes.map(noteFromInput);
 }
 
 async function callTool(dir: string, name: string, args: Json): Promise<string> {
@@ -282,23 +297,26 @@ async function callTool(dir: string, name: string, args: Json): Promise<string> 
       return JSON.stringify(listDrafts(dir), null, 2);
     }
     case "riffbox_create_draft": {
-      return JSON.stringify(createDraft(dir, String(args.name), args.from ?? "main"), null, 2);
+      return JSON.stringify(createDraft(dir, requireString(args, "name"), args.from ?? "main"), null, 2);
     }
     case "riffbox_accept_draft": {
-      acceptDraft(dir, String(args.name));
-      return `Accepted draft "${args.name}" into song.json`;
+      const draftName = requireString(args, "name");
+      acceptDraft(dir, draftName);
+      return `Accepted draft "${draftName}" into song.json`;
     }
     case "riffbox_delete_draft": {
-      deleteDraft(dir, String(args.name));
-      return `Deleted draft "${args.name}"`;
+      const draftName = requireString(args, "name");
+      deleteDraft(dir, draftName);
+      return `Deleted draft "${draftName}"`;
     }
     case "riffbox_add_track": {
       const project = loadProject(dir, draft);
       const kind = args.kind;
       if (!["synth", "drums", "audio"].includes(kind)) throw new Error("kind must be synth, drums or audio");
+      const trackName = requireString(args, "name");
       const track: Track = {
         id: newId("t"),
-        name: String(args.name ?? "Track"),
+        name: trackName,
         kind,
         color: args.color ?? TRACK_COLORS[project.tracks.length % TRACK_COLORS.length],
         volume: typeof args.volume === "number" ? args.volume : 1,
@@ -315,7 +333,7 @@ async function callTool(dir: string, name: string, args: Json): Promise<string> 
     }
     case "riffbox_set_track": {
       const project = loadProject(dir, draft);
-      const track = findTrack(project, String(args.track));
+      const track = findTrack(project, requireString(args, "track"));
       if (typeof args.name === "string") track.name = args.name;
       if (typeof args.instrument === "string") track.instrument = args.instrument;
       if (typeof args.volume === "number") track.volume = args.volume;
@@ -328,29 +346,29 @@ async function callTool(dir: string, name: string, args: Json): Promise<string> 
     }
     case "riffbox_remove_track": {
       const project = loadProject(dir, draft);
-      const track = findTrack(project, String(args.track));
+      const track = findTrack(project, requireString(args, "track"));
       project.tracks = project.tracks.filter((t) => t.id !== track.id);
       saveProject(dir, project, draft);
       return `Removed track "${track.name}" (${track.id})`;
     }
     case "riffbox_add_notes": {
       const project = loadProject(dir, draft);
-      const track = findTrack(project, String(args.track));
-      const notes = (Array.isArray(args.notes) ? args.notes : []).map(noteFromInput);
+      const track = findTrack(project, requireString(args, "track"));
+      const notes = requireNotes(args);
       track.notes.push(...notes);
       saveProject(dir, project, draft);
       return `Added ${notes.length} note(s) to "${track.name}".`;
     }
     case "riffbox_set_notes": {
       const project = loadProject(dir, draft);
-      const track = findTrack(project, String(args.track));
-      track.notes = (Array.isArray(args.notes) ? args.notes : []).map(noteFromInput);
+      const track = findTrack(project, requireString(args, "track"));
+      track.notes = requireNotes(args);
       saveProject(dir, project, draft);
       return `Set ${track.notes.length} note(s) on "${track.name}".`;
     }
     case "riffbox_clear_notes": {
       const project = loadProject(dir, draft);
-      const track = findTrack(project, String(args.track));
+      const track = findTrack(project, requireString(args, "track"));
       track.notes = [];
       saveProject(dir, project, draft);
       return `Cleared notes on "${track.name}".`;
@@ -361,7 +379,10 @@ async function callTool(dir: string, name: string, args: Json): Promise<string> 
     }
     case "riffbox_analyze_audio": {
       const project = loadProject(dir, draft);
-      const wav = decodeWav(new Uint8Array(readFileSync(resolve(String(args.file)))));
+      const file = requireString(args, "file");
+      const path = resolve(file);
+      if (!existsSync(path)) throw new Error(`No file at ${path}`);
+      const wav = decodeWav(new Uint8Array(readFileSync(path)));
       const mono = toMono(wav, 44100);
       const bpm = typeof args.bpm === "number" ? args.bpm : project.bpm;
       const { notes } = notesFromAudio(mono, 44100, { bpm, quantize: typeof args.quantize === "number" ? args.quantize : 0.25 });
