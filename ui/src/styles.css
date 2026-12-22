@@ -3081,8 +3081,17 @@ html[data-theme="light"] .activity-kind.kind-audio {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 14px;
+  max-height: min(72vh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   box-shadow: var(--shadow);
   animation: popIn 170ms var(--ease);
+}
+.project-menu-empty {
+  padding: 10px 9px;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.5;
 }
 .project-menu-head {
   display: flex;
@@ -3254,6 +3263,7 @@ html[data-theme="light"] .activity-kind.kind-audio {
 }
 .board-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   flex-shrink: 0;
 }
@@ -3420,6 +3430,7 @@ html[data-theme="light"] .activity-kind.kind-audio {
 }
 .board-card-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   margin-top: 1px;
@@ -3480,6 +3491,14 @@ html[data-theme="light"] .activity-kind.kind-audio {
 .board-empty-card p {
   margin: 0;
   max-width: 35ch;
+}
+.board > .board-empty-card {
+  max-width: 460px;
+  margin: 36px auto 0;
+}
+.board-error p {
+  max-width: 46ch;
+  overflow-wrap: anywhere;
 }
 @media (max-width: 1180px) {
   .workspace.board-mode {
