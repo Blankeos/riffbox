@@ -16,6 +16,14 @@
   transpose (Shift = octave), resize, duplicate (`D`) and delete selected notes from the keyboard;
   `1–9` jump to tracks, `↑`/`↓` cycle tracks, `←`/`→` scrub (`Shift` = bar), `M`/`S` mute/solo,
   `R` hum, `E` export, `L` loop, `T` theme, `Home` rewind.
+- **Keyboard audit**: `0` and `Shift`+`1–9` now reach tracks 10–19; `Tab`/`Shift`+`Tab` hop
+  between notes while one is selected; `Esc` leaves the board, exits a focused text field, or
+  closes panels; `⌘S`/`Ctrl+S` saves even inside a field. Mouse clicks no longer park focus on
+  buttons/rows (so `Space` keeps playing), while keyboard-focused controls keep their native
+  keys and sliders keep only their own navigation keys. Rapid arrow-key edits of the same note
+  merge into one undo step, boundary nudges skip empty history, and resizing stops at the song
+  end instead of pushing the note earlier. Shortcut sheet, status hints and README are updated
+  and platform-aware.
 
 
 ## 0.1.0 — 2026-12-22

@@ -118,7 +118,7 @@ export function Editor(props: EditorProps) {
             </label>
           </Show>
           <Show when={track()?.kind === "synth"}>
-            <span class="hint desktop-only">click add · drag move · double-click remove</span>
+            <span class="hint desktop-only">click add · drag move · double-click remove · arrows edit selected note</span>
           </Show>
           <Show when={track()?.kind === "drums"}>
             <span class="hint desktop-only">click cells to place or remove hits</span>
