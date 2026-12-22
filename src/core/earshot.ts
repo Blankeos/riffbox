@@ -9,7 +9,7 @@
 
 import { decodeWav } from "./wav.ts";
 import { renderProject } from "./render.ts";
-import { noteName, type RiffProject } from "./types.ts";
+import { type RiffProject } from "./types.ts";
 
 export interface EarshotOptions {
   /** Target integrated loudness in LUFS (default -14). */
@@ -354,7 +354,7 @@ function averageSpectrum(left: Float32Array, right: Float32Array, sr: number): S
       }
     }
     if (best.score > 0.35) {
-      const tonic = noteName(60 + best.tonic);
+      const tonic = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][best.tonic];
       key = {
         tonic,
         mode: best.mode,
@@ -505,9 +505,9 @@ export function analyzeAudio(
   const stepL = maxStep(left);
   const stepR = maxStep(right);
   const step = stepL.value >= stepR.value ? stepL : stepR;
-  const seamJump = n > 0 ? Math.abs(right[n - 1] - right[0]) : 0;
-  const seamDeltaDb = toDb(Math.sqrt(meanSquare(right.subarray(0, Math.min(n, Math.round(sr * 0.05)))))) -
-    toDb(Math.sqrt(meanSquare(right.subarray(Math.max(0, n - Math.round(sr * 0.05))))));
+  const seamJump = n > 0
+    ? Math.max(Math.abs(left[n - 1] - left[0]), Math.abs(right[n - 1] - right[0]))
+    : 0;
   const crestDb = peakDbfs - rmsDbfs;
 
   const checks: EarshotCheck[] = [];
@@ -606,6 +606,8 @@ export function analyzeAudio(
     return Math.sqrt(sum / Math.max(1, span));
   };
   const edgeEndRms = Math.sqrt((tailRms(left) ** 2 + tailRms(right) ** 2) / 2);
+  const edgeDb = (rms: number) => (rms > 0 ? toDb(rms) : -90);
+  const seamDeltaDb = edgeDb(edgeStartRms) - edgeDb(edgeEndRms);
   if (silence.start > 0.25 || silence.end > 0.25) {
     add(
       "silence",
@@ -710,6 +712,12 @@ export function analyzeProject(
       notes: track.notes.length,
     };
   });
+  if (audio.warnings.length) {
+    const detail = audio.warnings.join("; ");
+    report.checks.push({ id: "render-warnings", status: "warn", title: "Missing audio", detail });
+    report.issues.push(`Missing audio: ${detail}`);
+    report.score = Math.max(0, report.score - 8 * audio.warnings.length);
+  }
   // Tempo sanity against the project tempo.
   if (report.tempo) {
     const delta = Math.abs(report.tempo.bpm - project.bpm) / project.bpm;

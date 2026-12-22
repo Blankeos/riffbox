@@ -286,8 +286,23 @@ describe("takes and audio files", () => {
     expect(copied).toMatch(/^clip-[0-9a-f]{6}\.wav$/);
     expect(existsSync(join(dir, "audio", copied))).toBe(true);
 
+    // Importing the same WAV twice keeps track names unique so name lookup stays unambiguous.
+    const again = importAudioTrack(dir, src, { name: "Loop" });
+    expect(loadProject(dir).tracks.map((t) => t.name)).toEqual(["Loop", "Loop 2"]);
+    expect(again.trackId).not.toBe(imported.trackId);
+
     expect(() => importAudioTrack(dir, join(srcDir, "nope.wav"))).toThrow(/no such file|No file at/i);
     expect(() => copyAudioIntoProject(dir, join(srcDir, "nope.wav"))).toThrow("No audio file at");
     expect(() => importAudioTrack(dir, src, { draft: "ghost" })).toThrow('Draft "ghost" does not exist');
+  });
+
+  test("repeated takes with the same name get unique track names", () => {
+    const dir = newDir("take-names");
+    createSong(dir, freshProject({ name: "Take Names", bpm: 120, bars: 2 }));
+    addTake(dir, melodyWav(), { name: "Hum" });
+    const second = addTake(dir, melodyWav(), { name: "Hum" });
+    const names = loadProject(dir).tracks.map((t) => t.name);
+    expect(names).toEqual(["Drums", "Keys", "Hum take", "Hum melody", "Hum take 2", "Hum melody 2"]);
+    expect(loadProject(dir).tracks.find((t) => t.id === second.audioTrackId)?.name).toBe("Hum take 2");
   });
 });

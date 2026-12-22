@@ -238,6 +238,66 @@ describe("riffbox MCP server (stdio, newline-delimited JSON-RPC)", () => {
     expect(midiBytes.byteLength).toBeGreaterThan(30);
   });
 
+  test("riffbox_set_notes and riffbox_add_notes reject a missing notes array, and drafts require a name", async () => {
+    const added = await callTool("riffbox_add_notes", {
+      track: "Keys",
+      notes: [{ pitch: "C4", start: 0, length: 1 }],
+    });
+    expect(added.isError).toBe(false);
+    const before = JSON.parse((await callTool("riffbox_show")).text);
+    const keysBefore = before.tracks.find((t: any) => t.name === "Keys").notes.length;
+
+    const badSet = await callTool("riffbox_set_notes", { track: "Keys" });
+    expect(badSet.isError).toBe(true);
+    expect(badSet.text).toContain("notes must be an array");
+    const badAdd = await callTool("riffbox_add_notes", { track: "Keys" });
+    expect(badAdd.isError).toBe(true);
+    expect(badAdd.text).toContain("notes must be an array");
+    const after = JSON.parse((await callTool("riffbox_show")).text);
+    expect(after.tracks.find((t: any) => t.name === "Keys").notes.length).toBe(keysBefore);
+
+    const badDraft = await callTool("riffbox_create_draft", {});
+    expect(badDraft.isError).toBe(true);
+    expect(badDraft.text).toContain("name is required");
+    expect(existsSync(join(dir, "drafts", "undefined.json"))).toBe(false);
+
+    const dupTrack = await callTool("riffbox_add_track", { name: "keys", kind: "synth" });
+    expect(dupTrack.isError).toBe(true);
+    expect(dupTrack.text).toContain("already exists");
+    const missingName = await callTool("riffbox_add_track", { kind: "synth" });
+    expect(missingName.isError).toBe(true);
+    expect(missingName.text).toContain("name is required");
+  });
+
+  test("riffbox_render validates mode and reports missing audio warnings", async () => {
+    const bad = await callTool("riffbox_render", { mode: "karaoke" });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toContain("mode must be mix, stems, midi or all");
+
+    // Add an audio track with a missing clip through the show/edit tools, then render all modes.
+    const shown = JSON.parse((await callTool("riffbox_show")).text);
+    shown.tracks.push({
+      id: "aud",
+      name: "Audio",
+      kind: "audio",
+      volume: 1,
+      pan: 0,
+      notes: [],
+      clips: [{ id: "c1", audio: "gone.wav", start: 0, length: 1 }],
+    });
+    // Use the studio-independent save path: riffbox has no raw project setter, so write via draft file.
+    const { saveProject } = await import("../src/core/project.ts");
+    saveProject(dir, shown);
+    const rendered = await callTool("riffbox_render", { mode: "all" });
+    expect(rendered.isError).toBe(false);
+    const parsed = JSON.parse(rendered.text);
+    expect(parsed.warnings).toEqual(["audio/gone.wav is missing"]);
+    const kinds = parsed.files.map((f: any) => f.kind);
+    expect(kinds).toContain("midi");
+    expect(kinds).toContain("mix");
+    expect(kinds).toContain("stem");
+  });
+
   test("protocol errors: parse error, unknown method, ping, and clean exit on stdin close", async () => {
     const ping = await request("ping");
     expect(ping.result).toEqual({});

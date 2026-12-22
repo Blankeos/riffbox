@@ -20,7 +20,7 @@ function u16(n: number): number[] {
 }
 
 function str(s: string): number[] {
-  return [...s].map((ch) => ch.charCodeAt(0) & 0x7f);
+  return [...new TextEncoder().encode(s)];
 }
 
 function meta(type: number, data: number[]): number[] {
@@ -49,6 +49,7 @@ export function projectToMidi(project: RiffProject, beatsPerBar = project.beatsP
 
   let melodicChannel = 0;
   for (const track of project.tracks) {
+    if (track.kind === "audio") continue;
     if (!track.notes || track.notes.length === 0) continue;
     const isDrum = track.kind === "drums";
     let channel = isDrum ? 9 : melodicChannel;
@@ -163,8 +164,7 @@ export function midiToTracks(input: Uint8Array): MidiImport {
     let tick = 0;
     let running = 0;
     let name = "";
-    let channel = -1;
-    let program = 0;
+    const programs = new Map<number, number>();
     const notesByChannel = new Map<number, Note[]>();
     const active = new Map<string, { start: number; pitch: number; vel: number }>();
     let tempo = 0;
@@ -209,10 +209,7 @@ export function midiToTracks(input: Uint8Array): MidiImport {
       const ch = status & 0x0f;
       if (kind === 0xc0 || kind === 0xd0) {
         if (p >= end) break;
-        if (kind === 0xc0) {
-          if (channel === -1) channel = ch;
-          program = bytes[p];
-        }
+        if (kind === 0xc0) programs.set(ch, bytes[p]);
         p += 1;
         continue;
       }
@@ -242,16 +239,20 @@ export function midiToTracks(input: Uint8Array): MidiImport {
     }
 
     if (tempo && bpm === null) bpm = Math.round((60_000_000 / tempo) * 100) / 100;
-    for (const [ch, notes] of notesByChannel) {
+    const channels = [...notesByChannel.keys()].sort((a, b) => a - b);
+    const multiChannel = channels.length > 1;
+    for (const ch of channels) {
+      const notes = notesByChannel.get(ch)!;
       if (notes.length === 0) continue;
       notes.sort((x, y) => x.start - y.start);
       const isDrums = ch === 9;
-      const cleanName = (name || (isDrums ? "Drums" : `Track ${outTracks.length + 1}`)).trim().slice(0, 60);
+      const baseName = (name || (isDrums ? "Drums" : `Track ${outTracks.length + 1}`)).trim().slice(0, 60);
+      const cleanName = multiChannel ? `${baseName} (ch ${ch + 1})`.slice(0, 60) : baseName;
       outTracks.push({
         id: newId("t"),
         name: cleanName,
         kind: isDrums ? "drums" : "synth",
-        instrument: isDrums ? "studio" : instrumentForProgram(program),
+        instrument: isDrums ? "studio" : instrumentForProgram(programs.get(ch) ?? 0),
         color: ["#EFD873", "#79DDB1", "#82C9F2", "#F29BB8", "#B6A4F7", "#F5AE7D"][colorIndex++ % 6],
         volume: 1,
         pan: 0,

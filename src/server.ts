@@ -651,19 +651,23 @@ export function startServer(opts: ServerOptions = {}) {
         const project = body.project
           ? normalizeProject(body.project)
           : loadProject(dir, body.draft && body.draft !== "main" ? body.draft : null);
-        const modes = (body.modes?.length ? body.modes : ["mix"]).flatMap((m) =>
-          m === "all" ? ["mix", "stems", "midi"] : [m],
-        );
+        const requested = Array.isArray(body.modes) && body.modes.length ? body.modes : ["mix"];
+        if (requested.some((m) => !["mix", "stems", "midi", "all"].includes(m))) {
+          return json({ error: "modes must be mix, stems, midi or all" }, 400);
+        }
+        const modes = requested.flatMap((m) => (m === "all" ? ["mix", "stems", "midi"] : [m]));
         const rendersDir = join(dir, "renders");
         mkdirSync(rendersDir, { recursive: true });
         const base = slugify(project.name);
         const files: { kind: string; name: string; path: string; url: string; bytes: number }[] = [];
+        const warnings: string[] = [];
 
         if (modes.includes("mix") || modes.includes("stems")) {
           const audio = renderProject(project, {
             sampleRate: body.sampleRate ?? 44100,
             loadAudio: (name) => loadAudioFrom(dir, name),
           });
+          warnings.push(...audio.warnings);
           if (modes.includes("mix")) {
             const wav = encodeWav([audio.left, audio.right], audio.sampleRate);
             const name = `${base}-mix.wav`;
@@ -688,9 +692,6 @@ export function startServer(opts: ServerOptions = {}) {
               });
             }
           }
-          if (audio.warnings.length) {
-            return json({ ok: true, files, warnings: audio.warnings });
-          }
         }
         if (modes.includes("midi")) {
           const midi = projectToMidi(project);
@@ -705,7 +706,7 @@ export function startServer(opts: ServerOptions = {}) {
           body.draft && body.draft !== "main" ? body.draft : null,
         );
         broadcast({ type: "rendered" });
-        return json({ ok: true, files });
+        return json({ ok: true, files, ...(warnings.length ? { warnings } : {}) });
       }
 
       if (method === "POST" && path === "/api/earshot") {

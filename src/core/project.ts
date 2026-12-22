@@ -241,6 +241,33 @@ export function deleteDraft(dir: string, name: string): void {
   rmSync(path);
 }
 
+/** Throw if another track already uses this name (case-insensitive). */
+export function assertUniqueTrackName(project: RiffProject, desired: string, exceptId?: string): void {
+  const name = desired.trim().toLowerCase();
+  if (!name) return;
+  if (project.tracks.some((t) => t.id !== exceptId && t.name.toLowerCase() === name)) {
+    throw new Error(`A track named "${desired.trim()}" already exists — pick a different name.`);
+  }
+}
+
+/** Pick a unique track name, appending " 2", " 3", ... on case-insensitive collisions. */
+export function uniqueTrackName(project: RiffProject, desired: string, exceptId?: string): string {
+  const base = desired.trim().slice(0, 80) || "Track";
+  const taken = new Set(
+    project.tracks.filter((t) => t.id !== exceptId).map((t) => t.name.toLowerCase()),
+  );
+  if (!taken.has(base.toLowerCase())) return base;
+  let n = 2;
+  let suffix = ` ${n}`;
+  let candidate = `${base.slice(0, 80 - suffix.length)}${suffix}`;
+  while (taken.has(candidate.toLowerCase())) {
+    n++;
+    suffix = ` ${n}`;
+    candidate = `${base.slice(0, 80 - suffix.length)}${suffix}`;
+  }
+  return candidate;
+}
+
 export function findTrack(project: RiffProject, ref: string): Track {
   const exact = project.tracks.find((t) => t.id === ref);
   if (exact) return exact;
@@ -319,7 +346,7 @@ export function addTake(
   const colorA = TRACK_COLORS[project.tracks.length % TRACK_COLORS.length];
   const audioTrack: Track = {
     id: newId("t"),
-    name: `${base} take`,
+    name: uniqueTrackName(project, `${base} take`),
     kind: "audio",
     color: "#82C9F2",
     volume: 1,
@@ -329,7 +356,10 @@ export function addTake(
   };
   const melodyTrack: Track = {
     id: newId("t"),
-    name: `${base} melody`,
+    name: uniqueTrackName(
+      { ...project, tracks: [...project.tracks, { ...audioTrack, id: "__pending_take" }] },
+      `${base} melody`,
+    ),
     kind: "synth",
     instrument: "keys",
     color: colorA,
@@ -404,8 +434,9 @@ export function importAudioTrack(dir: string, filePath: string, opts: { draft?: 
   const wav = decodeWav(new Uint8Array(readFileSync(filePath)));
   const mono = toMono(wav, 44100);
   const durBeats = (mono.length / 44100) * (project.bpm / 60);
-  const name = opts.name ?? basename(filePath).replace(/\.[^.]+$/, "");
-  const file = copyAudioIntoProject(dir, filePath, name);
+  const label = opts.name ?? basename(filePath).replace(/\.[^.]+$/, "");
+  const name = uniqueTrackName(project, label);
+  const file = copyAudioIntoProject(dir, filePath, label);
   const track: Track = {
     id: newId("t"),
     name,

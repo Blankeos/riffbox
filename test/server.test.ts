@@ -275,6 +275,43 @@ describe("riffbox server API", () => {
     expect((await api("/api/renders/nope.wav")).status).toBe(404);
   });
 
+  test("POST /api/render keeps going when audio is missing and reports warnings with all modes", async () => {
+    await resetSong();
+    const project = {
+      ...baseSong,
+      name: "Warn Song",
+      tracks: [
+        ...baseSong.tracks,
+        {
+          id: "aud",
+          name: "Audio",
+          kind: "audio",
+          volume: 1,
+          pan: 0,
+          notes: [],
+          clips: [{ id: "c1", audio: "gone.wav", start: 0, length: 1 }],
+        },
+      ],
+    };
+    const res = await postJson("/api/render", { project, modes: ["mix", "stems", "midi"] });
+    expect(res.status).toBe(200);
+    const body = await readJson(res);
+    expect(body.ok).toBe(true);
+    expect(body.warnings).toEqual(["audio/gone.wav is missing"]);
+    expect(body.files.filter((f: any) => f.kind === "mix")).toHaveLength(1);
+    expect(body.files.filter((f: any) => f.kind === "stem")).toHaveLength(1);
+    expect(body.files.filter((f: any) => f.kind === "midi")).toHaveLength(1);
+    const midi = body.files.find((f: any) => f.kind === "midi");
+    expect(existsSync(midi.path)).toBe(true);
+
+    const activity = await readJson(await api("/api/activity"));
+    expect(activity.activity.some((e: any) => e.kind === "render" && e.text.includes("warn-song"))).toBe(true);
+
+    const bad = await postJson("/api/render", { modes: ["karaoke"] });
+    expect(bad.status).toBe(400);
+    expect((await readJson(bad)).error).toContain("modes must be mix, stems, midi or all");
+  });
+
   test("POST /api/take stores an uploaded WAV and GET /api/audio serves it", async () => {
     await resetSong();
     const takeBody = Buffer.from(melodyWav());
