@@ -21,6 +21,7 @@ const GROUPS: Group[] = [
       { keys: ["L"], label: "Loop song" },
       { keys: ["R"], label: "Hum or sing a melody" },
       { keys: ["E"], label: "Export audio / MIDI" },
+      { keys: ["B"], label: "Toggle drafts board" },
     ],
   },
   {

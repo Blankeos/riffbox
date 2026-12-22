@@ -1,4 +1,4 @@
-import type { RiffProject, ServerState } from "../types";
+import type { BoardData, ProjectList, RiffProject, ServerState } from "../types";
 
 async function parseError(res: Response): Promise<string> {
   try {
@@ -19,6 +19,22 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 export async function fetchState(draft?: string | null): Promise<ServerState> {
   const q = draft ? `?draft=${encodeURIComponent(draft)}` : "";
   return request<ServerState>(`/api/state${q}`);
+}
+
+export async function fetchProjects(): Promise<ProjectList> {
+  return request<ProjectList>("/api/projects");
+}
+
+export async function switchProject(dir: string): Promise<ServerState> {
+  return request<ServerState>("/api/project", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ dir }),
+  });
+}
+
+export async function fetchBoard(): Promise<BoardData> {
+  return request<BoardData>("/api/board");
 }
 
 export async function saveSong(project: RiffProject): Promise<void> {

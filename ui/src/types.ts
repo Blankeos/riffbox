@@ -99,6 +99,34 @@ export interface EarshotReport {
   stems?: { id: string; name: string; kind: string; audible: boolean; peakDbfs: number | null; rmsDbfs: number | null }[];
 }
 
+export interface ProjectInfo {
+  dir: string;
+  name: string;
+  title: string;
+  bpm: number;
+  bars: number;
+  tracks: number;
+  notes: number;
+  mtimeMs: number;
+}
+
+export interface ProjectList {
+  root: string;
+  current: string;
+  projects: ProjectInfo[];
+}
+
+export interface BoardDraft extends DraftInfo {
+  project: RiffProject;
+}
+
+export interface BoardData {
+  songDir: string;
+  main: RiffProject;
+  mainMtimeMs: number;
+  drafts: BoardDraft[];
+}
+
 export interface ServerState {
   songDir: string;
   draft: string | null;

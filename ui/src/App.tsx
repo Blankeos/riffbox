@@ -1,5 +1,5 @@
 import { batch, createEffect, createMemo, createSignal, onCleanup, onMount, Show } from "solid-js";
-import type { DraftInfo, RiffProject, ServerState, Track, TrackKind } from "./types";
+import type { DraftInfo, ProjectInfo, RiffProject, ServerState, Track, TrackKind } from "./types";
 import { clamp, newId, songBeats, TRACK_PALETTE } from "./types";
 import * as api from "./lib/api";
 import { createPlayer } from "./lib/player";
@@ -13,6 +13,7 @@ import { ExportModal } from "./components/ExportModal";
 import { Toasts, type ToastItem } from "./components/Toasts";
 import { ActivityPanel } from "./components/ActivityPanel";
 import { ShortcutsModal } from "./components/ShortcutsModal";
+import { Board } from "./components/Board";
 import type { ActivityEvent } from "./types";
 
 type ModalKind = null | "hum" | "export" | "keys";
@@ -47,6 +48,11 @@ export function App() {
   const [activityOpen, setActivityOpen] = createSignal(false);
   const [activityUnread, setActivityUnread] = createSignal(false);
   const [clockNow, setClockNow] = createSignal(Date.now());
+  const [view, setView] = createSignal<"studio" | "board">("studio");
+  const [projects, setProjects] = createSignal<ProjectInfo[]>([]);
+  const [projectsRoot, setProjectsRoot] = createSignal<string | undefined>(undefined);
+  const [projectBusy, setProjectBusy] = createSignal(false);
+  const [boardTick, setBoardTick] = createSignal(0);
 
   // Preview baseline for draggy edits (sliders / dragging notes).
   let previewBaseline: RiffProject | null = null;
@@ -275,7 +281,7 @@ export function App() {
     setSidebarOpen(false);
   };
 
-  const newDraft = async (rawName: string) => {
+  const newDraft = async (rawName: string, from: string | null = draft()) => {
     await flushSave();
     const name = rawName.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "");
     if (!name) {
@@ -283,8 +289,9 @@ export function App() {
       return;
     }
     try {
-      await api.createDraft(name, draft());
+      await api.createDraft(name, from);
       await loadAll(name);
+      setBoardTick((n) => n + 1);
       toast(`Draft "${name}" created`, "success");
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error");
@@ -296,6 +303,7 @@ export function App() {
     try {
       await api.acceptDraft(name);
       await loadAll(null);
+      setBoardTick((n) => n + 1);
       toast(`Accepted "${name}" as the song`, "success");
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error");
@@ -307,9 +315,40 @@ export function App() {
       await api.deleteDraft(name);
       const st = await api.fetchState(draft() === name ? null : draft());
       applyServerState(st, { keepPlayback: draft() !== name });
+      setBoardTick((n) => n + 1);
       toast(`Deleted draft "${name}"`, "info");
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  };
+
+  const refreshProjects = async () => {
+    try {
+      const data = await api.fetchProjects();
+      setProjects(data.projects);
+      setProjectsRoot(data.root);
+    } catch {
+      /* switcher is optional; keep the current list */
+    }
+  };
+
+  const switchProject = async (targetDir: string) => {
+    if (projectBusy() || targetDir === state()?.songDir) return;
+    setProjectBusy(true);
+    try {
+      await flushSave();
+      player.stop();
+      const st = await api.switchProject(targetDir);
+      applyServerState(st, { fitZoom: true });
+      setView("studio");
+      setBoardTick((n) => n + 1);
+      await refreshProjects();
+      setSidebarOpen(false);
+      toast(`Switched to ${targetDir.split(/[\\/]/).filter(Boolean).pop() ?? "project"}`, "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    } finally {
+      setProjectBusy(false);
     }
   };
 
@@ -334,6 +373,7 @@ export function App() {
         setSaveState("saved");
         setPast([]);
         setFuture([]);
+        setBoardTick((n) => n + 1);
         if (!st.project.tracks.some((t) => t.id === selectedTrackId())) {
           setSelectedTrackId(st.project.tracks[0]?.id ?? null);
         }
@@ -358,6 +398,7 @@ export function App() {
     try {
       const st = await api.fetchState(null);
       applyServerState(st, { fitZoom: true });
+      void refreshProjects();
     } catch (err) {
       setBootError(err instanceof Error ? err.message : String(err));
     }
@@ -376,8 +417,24 @@ export function App() {
             if (incoming.source === "disk" && !activityOpen()) setActivityUnread(true);
             return;
           }
+          if (data?.type === "project") {
+            void (async () => {
+              try {
+                const st = await api.fetchState(null);
+                applyServerState(st, { fitZoom: true });
+                setBoardTick((n) => n + 1);
+                await refreshProjects();
+              } catch {
+                /* ignore */
+              }
+            })();
+            return;
+          }
           if (data?.self) return;
-          if (data?.type === "change" || data?.type === "changed") void onExternalChange();
+          if (data?.type === "change" || data?.type === "changed") {
+            setBoardTick((n) => n + 1);
+            void onExternalChange();
+          }
         } catch {
           /* ignore malformed */
         }
@@ -619,6 +676,11 @@ export function App() {
       toggleTheme();
       return;
     }
+    if (key === "b") {
+      e.preventDefault();
+      setView(view() === "board" ? "studio" : "board");
+      return;
+    }
 
     const selectedId = selectedNoteId();
     const note =
@@ -773,9 +835,18 @@ export function App() {
             setClockNow(Date.now());
           }}
           activityUnread={activityUnread()}
+          projects={projects()}
+          projectsRoot={projectsRoot()}
+          projectDir={state()?.songDir ?? ""}
+          onSwitchProject={(dir) => void switchProject(dir)}
+          onRefreshProjects={() => void refreshProjects()}
+          projectBusy={projectBusy()}
+          view={view()}
+          onToggleBoard={() => setView(view() === "studio" ? "board" : "studio")}
+          draftsCount={drafts().length}
         />
 
-        <div class="workspace">
+        <div class={`workspace${view() === "board" ? " board-mode" : ""}`}>
           <Sidebar
             project={p}
             mainProject={state()?.main ?? p}
@@ -785,7 +856,10 @@ export function App() {
             instruments={state()?.instruments.synth ?? []}
             mobileOpen={sidebarOpen()}
             onCloseMobile={() => setSidebarOpen(false)}
-            onOpenDraft={(name) => void openDraft(name)}
+            onOpenDraft={(name) => {
+              setView("studio");
+              void openDraft(name);
+            }}
             onNewDraft={(name) => void newDraft(name)}
             onAcceptDraft={(name) => void acceptDraft(name)}
             onDeleteDraft={(name) => void deleteDraft(name)}
@@ -796,66 +870,88 @@ export function App() {
           />
 
           <main class="stage">
-            <Show when={draft()}>
-              {(name) => (
-                <div class="draft-banner" role="status">
-                  <span>
-                    Viewing draft <strong>{name()}</strong> — edits stay here until you accept it.
-                  </span>
-                  <span class="grow" />
-                  <Show when={reloadOffer()}>
-                    <button class="btn small accent-soft" onClick={() => void reloadFromDisk()}>
-                      Reload from disk
-                    </button>
-                  </Show>
-                  <button class="btn small" onClick={() => void openDraft(null)}>
-                    Back to song
-                  </button>
-                  <button class="btn small primary" onClick={() => void acceptDraft(name())}>
-                    Accept as song
-                  </button>
-                </div>
-              )}
+            <Show when={view() === "board"}>
+              <Board
+                refreshKey={boardTick()}
+                onBack={() => setView("studio")}
+                onOpenSong={() => {
+                  setView("studio");
+                  if (draft()) void openDraft(null);
+                }}
+                onOpenDraft={(name) => {
+                  setView("studio");
+                  void openDraft(name);
+                }}
+                onAcceptDraft={(name) => acceptDraft(name)}
+                onDeleteDraft={(name) => deleteDraft(name)}
+                onCreateDraft={(name) => newDraft(name, null)}
+                onError={(message) => toast(message, "error")}
+              />
             </Show>
+            <Show when={view() === "studio"}>
+              <Show when={draft()}>
+                {(name) => (
+                  <div class="draft-banner" role="status">
+                    <span>
+                      Viewing draft <strong>{name()}</strong> — edits stay here until you accept it.
+                    </span>
+                    <span class="grow" />
+                    <Show when={reloadOffer()}>
+                      <button class="btn small accent-soft" onClick={() => void reloadFromDisk()}>
+                        Reload from disk
+                      </button>
+                    </Show>
+                    <button class="btn small" onClick={() => void openDraft(null)}>
+                      Back to song
+                    </button>
+                    <button class="btn small primary" onClick={() => void acceptDraft(name())}>
+                      Accept as song
+                    </button>
+                  </div>
+                )}
+              </Show>
 
-            <div class="stage-body">
-              <Arrangement
-                project={p}
-                selectedTrackId={selectedTrackId()}
-                pxPerBeat={pxPerBeat()}
-                playheadBeats={playheadBeats()}
-                scrollLeft={timelineScroll()}
-                onScrollLeft={setTimelineScroll}
-                onSelectTrack={selectTrack}
-                onSeekBeat={seekBeat}
-              />
-              <Editor
-                project={p}
-                track={selectedTrack()}
-                pxPerBeat={pxPerBeat()}
-                onZoom={(v) => setPxPerBeat(clamp(v, 20, 96))}
-                snap={snap()}
-                onSnap={setSnap}
-                playheadBeats={playheadBeats()}
-                scrollLeft={timelineScroll()}
-                onScrollLeft={setTimelineScroll}
-                selectedNoteId={selectedNoteId()}
-                onSelectNote={setSelectedNoteId}
-                onCommit={(_label, fn) => commit(fn)}
-                onHum={() => void openHum()}
-              />
-            </div>
+              <div class="stage-body">
+                <Arrangement
+                  project={p}
+                  selectedTrackId={selectedTrackId()}
+                  pxPerBeat={pxPerBeat()}
+                  playheadBeats={playheadBeats()}
+                  scrollLeft={timelineScroll()}
+                  onScrollLeft={setTimelineScroll}
+                  onSelectTrack={selectTrack}
+                  onSeekBeat={seekBeat}
+                />
+                <Editor
+                  project={p}
+                  track={selectedTrack()}
+                  pxPerBeat={pxPerBeat()}
+                  onZoom={(v) => setPxPerBeat(clamp(v, 20, 96))}
+                  snap={snap()}
+                  onSnap={setSnap}
+                  playheadBeats={playheadBeats()}
+                  scrollLeft={timelineScroll()}
+                  onScrollLeft={setTimelineScroll}
+                  selectedNoteId={selectedNoteId()}
+                  onSelectNote={setSelectedNoteId}
+                  onCommit={(_label, fn) => commit(fn)}
+                  onHum={() => void openHum()}
+                />
+              </div>
+            </Show>
           </main>
 
-          <Inspector
-            project={p}
-            track={selectedTrack()}
-            instruments={state()?.instruments.synth ?? []}
-            onLive={previewEdit}
-            onCommit={(_label, fn) => commit(fn)}
-            onFinishPreview={finishPreview}
-            onDeleteTrack={deleteSelectedTrack}
-          />
+          <Show when={view() === "studio"}>
+            <Inspector
+              project={p}
+              track={selectedTrack()}
+              instruments={state()?.instruments.synth ?? []}
+              onLive={previewEdit}
+              onCommit={(_label, fn) => commit(fn)}
+              onFinishPreview={finishPreview}
+              onDeleteTrack={deleteSelectedTrack}
+            />
+          </Show>
         </div>
 
         <footer class="statusbar">

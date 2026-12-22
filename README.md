@@ -60,8 +60,16 @@ a Drums track and a Keys track and nothing else. Run `riffbox --help` for every 
 check [docs/CLI.md](docs/CLI.md). (Once riffbox is published to npm, `bunx riffbox …` works the
 same as a linked install.)
 
-💡 **Using an AI agent?** Point it at the song folder and hand it [AGENTS.md](AGENTS.md) — it
-has the rules, the format cheat sheet, and four worked recipes.
+💡 **Using an AI agent?** Link it this repo and say:
+
+> *Read [AGENTS.md](AGENTS.md), install riffbox if needed (`bun install && bun link`), and make
+> the music for my game in `music/` using drafts. Render a mix and tell me what to audition.*
+
+That's the whole setup. The agent installs the CLI, runs `riffbox init`, composes tracks/drums
+in named drafts, renders WAV/MIDI, runs earshot critiques, and tells you what to listen to.
+You open `riffbox studio` in that song folder, hit **Board** (or press `B`) to audition every
+draft side by side, open one to tweak, and accept the one you like. [AGENTS.md](AGENTS.md) has
+the rules, the format cheat sheet, and worked recipes.
 
 ---
 
@@ -79,10 +87,21 @@ readout. Undo / redo (`⌘Z` / `⇧⌘Z` on macOS, `Ctrl+Z` / `Ctrl+Y` elsewhere
 The status bar shows saved/rendering state and the song folder. Press Play and the server
 renders a WAV with the same engine that powers exports; the browser just plays it back.
 
-**🗂 Drafts.** The sidebar lists **Song** (`song.json`) and every draft in `drafts/`. Hover a
-draft to accept it or delete it; `+` makes a new draft from whatever you're viewing. While
-you're in a draft, a banner reminds you *"edits stay here until you accept it"* and offers
-**Accept as song**. Nothing you try in a draft touches the main song until then.
+**🗂 Drafts & Board.** The sidebar lists **Song** (`song.json`) and every draft in `drafts/`.
+Hover a draft to accept it or delete it; `+` makes a new draft from whatever you're viewing.
+The **Board** button in the top bar (or `B`) opens a visual drafts board: every version as a card
+with its arrangement preview, track chips and tempo/key info, an **Audition** button to render
+and play it on the spot, **Open** to keep tweaking it in the studio, **Accept** to commit it as
+the song, and **New draft** to branch one. While you're in a draft, a banner reminds you
+*"edits stay here until you accept it"*. Nothing you try in a draft touches the main song until
+then.
+
+**📁 Projects.** One song = one folder. Keep songs as sibling folders (each with a
+`song.json`); the project switcher next to the riffbox logo lists all of them, shows each title's
+BPM/track count, and switches studio between them without restarting the server. The root
+defaults to the parent folder of the song you opened (override with `RIFFBOX_PROJECTS_DIR`).
+
+![drafts board](docs/screenshots/board.png)
 
 **🎚 Tracks.** Select a track to mute/solo it, or add a new one: **Studio kit** drums, any
 synth preset, or an audio track. The inspector edits the track's name, instrument, volume, and
@@ -100,7 +119,7 @@ editor:
 - **Keyboard-fast.** Press `?` (or the keyboard button in the top bar) for the full shortcut
   sheet. `Space` plays, `Home` returns to the start, `←`/`→` scrub by beat (`Shift` = bar), `1–9`
   jump to a track, `↑`/`↓` cycle tracks, `M`/`S` mute/solo, `R` hums, `E` exports, `L` loops,
-  `T` flips the theme. Select a note in the piano roll and use `←`/`→` to nudge by snap,
+  `T` flips the theme, `B` opens the drafts board. Select a note in the piano roll and use `←`/`→` to nudge by snap,
   `↑`/`↓` to transpose (`Shift` = octave), `Shift`+`←`/`→` to resize, `D` to duplicate, and
   `Delete` to remove.
 

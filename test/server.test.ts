@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startServer } from "../src/server.ts";
 import { loadProject } from "../src/core/project.ts";
@@ -315,5 +315,74 @@ describe("riffbox server API", () => {
     // Non-WAV uploads are rejected with a 400.
     expect((await api("/api/take", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: "not wav" })).status).toBe(400);
     expect((await api("/api/take", { method: "POST", headers: { "Content-Type": "text/plain" }, body: takeBody })).status).toBe(400);
+  });
+
+  test("projects list, drafts board, and switching projects stay inside the projects folder", async () => {
+    const parent = makeTmpDir("studio");
+    const alpha = join(parent, "alpha");
+    const beta = join(parent, "beta");
+    mkdirSync(alpha, { recursive: true });
+    mkdirSync(beta, { recursive: true });
+    writeFileSync(join(alpha, "song.json"), JSON.stringify({ ...baseSong, name: "Alpha Song" }, null, 2));
+    writeFileSync(join(beta, "song.json"), JSON.stringify({ ...baseSong, name: "Beta Song", bpm: 96 }, null, 2));
+    const srv2 = startServer({ dir: alpha, projectsDir: parent, port: 0, quiet: true });
+    try {
+      const call = (path: string, init?: RequestInit) => fetch(`${srv2.url}${path}`, init);
+      const listRes = await call("/api/projects");
+      expect(listRes.status).toBe(200);
+      const list = await readJson(listRes);
+      expect(list.current).toBe(alpha);
+      expect(list.root).toBe(parent);
+      expect(list.projects.map((p: any) => p.name).sort()).toEqual(["alpha", "beta"]);
+      expect(list.projects.find((p: any) => p.name === "beta")).toMatchObject({
+        title: "Beta Song",
+        bpm: 96,
+        tracks: 1,
+        dir: beta,
+      });
+
+      // No drafts initially; creating one shows up with its full project on the board.
+      let board = await readJson(await call("/api/board"));
+      expect(board.main.name).toBe("Alpha Song");
+      expect(board.drafts).toEqual([]);
+      const draftRes = await call("/api/draft", {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ name: "agent-warmer", from: "main" }),
+      });
+      expect(draftRes.status).toBe(200);
+      board = await readJson(await call("/api/board"));
+      expect(board.drafts).toHaveLength(1);
+      expect(board.drafts[0].name).toBe("agent-warmer");
+      expect(board.drafts[0].project.name).toBe("Alpha Song");
+
+      // Reject a folder outside the projects root, then switch to the sibling project.
+      const outside = makeTmpDir("outside");
+      writeFileSync(join(outside, "song.json"), JSON.stringify(baseSong, null, 2));
+      const badRes = await call("/api/project", {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ dir: outside }),
+      });
+      expect(badRes.status).toBe(400);
+      const switchRes = await call("/api/project", {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ dir: beta }),
+      });
+      expect(switchRes.status).toBe(200);
+      const st = await readJson(switchRes);
+      expect(st.songDir).toBe(beta);
+      expect(st.project.name).toBe("Beta Song");
+      const after = await readJson(await call("/api/state"));
+      expect(after.songDir).toBe(beta);
+      expect(after.project.name).toBe("Beta Song");
+      const list2 = await readJson(await call("/api/projects"));
+      expect(list2.current).toBe(beta);
+      removeDir(outside);
+    } finally {
+      srv2.stop();
+      removeDir(parent);
+    }
   });
 });

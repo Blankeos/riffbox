@@ -152,3 +152,16 @@ export const IconSpark = (p: P) => (
     <path d="M12 2.5 14 9l6.5 2-6.5 2-2 6.5L10 13l-6.5-2L10 9l2-6.5Z" />
   </Svg>
 );
+export const IconFolder = (p: P) => (
+  <Svg {...p}>
+    <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h4l2 2.5h6.5A2 2 0 0 1 20 9.5v7A2.5 2.5 0 0 1 17.5 19h-12A2.5 2.5 0 0 1 3 16.5v-9Z" />
+  </Svg>
+);
+export const IconBoard = (p: P) => (
+  <Svg {...p}>
+    <rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2" />
+    <rect x="13" y="3.5" width="7.5" height="7.5" rx="2" />
+    <rect x="3.5" y="13" width="7.5" height="7.5" rx="2" />
+    <rect x="13" y="13" width="7.5" height="7.5" rx="2" />
+  </Svg>
+);

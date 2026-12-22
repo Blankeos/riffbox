@@ -2,8 +2,34 @@
 
 You are an AI agent landing in a **riffbox** song folder (or the riffbox repo). riffbox is a
 tiny DAW that lives in a folder: one song is `song.json`, plus drafts, WAV takes, and renders.
-Humans use the studio UI; you use the CLI, MCP tools, or the JSON files directly. This file
+Humans use the studio UI (including the drafts board and project switcher); you use the CLI, MCP
+tools, or the JSON files directly. This file
 tells you how to be useful without stepping on the human's work.
+
+## 🚀 Handed this repo? Install first
+
+If you are an agent asked to make music with riffbox and the `riffbox` CLI is not on PATH yet,
+do this yourself — don't ask the human to set it up:
+
+```sh
+bun install
+bun link          # puts `riffbox` on PATH; needs Bun 1.3+ (ui/dist is prebuilt)
+```
+
+Then create a song folder (outside the riffbox checkout, or beside the project's assets if it
+should live in that repo) and work in drafts:
+
+```sh
+riffbox init music/<game-or-song> --name "Battle Theme" --bars 16   # or --empty
+cd music/<game-or-song>
+riffbox draft new agent-first-pass --from main
+```
+
+Studio UI is prebuilt in `ui/dist` — only run `bun run build:ui` if you're changing the UI.
+The human opens `riffbox studio` in the song folder to audition your drafts. When you're done,
+render a mix (`riffbox render --draft <name> --mode mix --json`), run `riffbox earshot`, and
+tell the human which drafts to listen to and what to listen for. Keep going; make several drafts
+if choices matter.
 
 ## 📂 What's in a song folder
 

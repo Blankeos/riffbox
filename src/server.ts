@@ -6,7 +6,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join, normalize, resolve, sep } from "node:path";
+import { basename, dirname, join, normalize, resolve, sep } from "node:path";
 import {
   acceptDraft,
   addTake,
@@ -31,9 +31,22 @@ import { DRUM_VOICES, type RiffProject } from "./core/types.ts";
 
 export interface ServerOptions {
   dir?: string;
+  /** Folder whose immediate subfolders are listed in the project switcher (default: parent of dir). */
+  projectsDir?: string;
   port?: number;
   hostname?: string;
   quiet?: boolean;
+}
+
+export interface ProjectInfo {
+  dir: string;
+  name: string;
+  title: string;
+  bpm: number;
+  bars: number;
+  tracks: number;
+  notes: number;
+  mtimeMs: number;
 }
 
 const MIME: Record<string, string> = {
@@ -131,11 +144,54 @@ function summariseChange(prev: RiffProject | null, next: RiffProject | null): st
 }
 
 export function startServer(opts: ServerOptions = {}) {
-  const dir = songDir(opts.dir);
+  let dir = songDir(opts.dir);
   if (!existsSync(songPath(dir))) {
     throw new Error(`No song.json in ${dir}. Run \`riffbox init\` first.`);
   }
   ensureSongDir(dir);
+  const projectsRoot = resolve(opts.projectsDir ?? process.env.RIFFBOX_PROJECTS_DIR ?? dirname(dir));
+
+  const projectInfo = (folder: string): ProjectInfo | null => {
+    const p = join(folder, "song.json");
+    if (!existsSync(p)) return null;
+    try {
+      const project = loadProject(folder);
+      const stat = statSync(p);
+      return {
+        dir: resolve(folder),
+        name: basename(folder),
+        title: project.name,
+        bpm: project.bpm,
+        bars: project.bars,
+        tracks: project.tracks.length,
+        notes: project.tracks.reduce((sum, t) => sum + t.notes.length, 0),
+        mtimeMs: stat.mtimeMs,
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const listProjects = (): ProjectInfo[] => {
+    const found = new Map<string, ProjectInfo>();
+    const add = (folder: string) => {
+      const info = projectInfo(folder);
+      if (info) found.set(info.dir, info);
+    };
+    add(dir);
+    try {
+      for (const entry of readdirSync(projectsRoot, { withFileTypes: true })) {
+        if (entry.isDirectory()) add(join(projectsRoot, entry.name));
+      }
+    } catch {
+      /* projects root may not be readable; the current project still shows */
+    }
+    return [...found.values()].sort((a, b) => {
+      if (a.dir === resolve(dir)) return -1;
+      if (b.dir === resolve(dir)) return 1;
+      return b.mtimeMs - a.mtimeMs;
+    });
+  };
 
   const basePort = opts.port ?? 4173;
   const hostname = opts.hostname ?? "127.0.0.1";
@@ -410,6 +466,55 @@ export function startServer(opts: ServerOptions = {}) {
       if (method === "GET" && path === "/api/state") {
         const draft = url.searchParams.get("draft");
         return json(stateFor(draft));
+      }
+
+      if (method === "GET" && path === "/api/projects") {
+        return json({ root: projectsRoot, current: resolve(dir), projects: listProjects() });
+      }
+
+      if (method === "GET" && path === "/api/board") {
+        const main = loadProject(dir);
+        const drafts = listDrafts(dir).flatMap((info) => {
+          try {
+            return [{ ...info, project: loadProject(dir, info.name) }];
+          } catch {
+            return [];
+          }
+        });
+        let mainMtimeMs = Date.now();
+        try {
+          mainMtimeMs = statSync(songPath(dir)).mtimeMs;
+        } catch {
+          /* keep fallback */
+        }
+        return json({ songDir: dir, main, mainMtimeMs, drafts });
+      }
+
+      if (method === "POST" && path === "/api/project") {
+        const body = (await req.json()) as { dir?: string };
+        if (!body.dir || typeof body.dir !== "string") {
+          return json({ error: "Project folder is required" }, 400);
+        }
+        const candidate = resolve(projectsRoot, body.dir);
+        const inRoot = candidate === projectsRoot || candidate.startsWith(projectsRoot + sep);
+        if (candidate !== resolve(dir) && (!inRoot || dirname(candidate) !== projectsRoot)) {
+          return json({ error: "Project must be a folder inside the projects folder" }, 400);
+        }
+        if (!existsSync(songPath(candidate))) {
+          return json({ error: "No song.json in that project folder" }, 400);
+        }
+        if (candidate !== resolve(dir)) {
+          dir = candidate;
+          ensureSongDir(dir);
+          activity.length = 0;
+          lastSignature = signature();
+          lastSnaps = snapshotAll();
+          lastAudioFiles = audioFileList();
+          lastSelfWrite = 0;
+          pushActivity("system", `Switched to project "${basename(dir)}"`, "studio", null);
+          broadcast({ type: "project", songDir: dir });
+        }
+        return json(stateFor(null));
       }
 
       if (method === "GET" && path === "/api/events") {

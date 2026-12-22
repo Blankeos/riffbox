@@ -1,7 +1,10 @@
-import type { RiffProject } from "../types";
+import { Show } from "solid-js";
+import type { ProjectInfo, RiffProject } from "../types";
 import { formatTime } from "../types";
+import { ProjectSwitcher } from "./ProjectSwitcher";
 import {
   IconActivity,
+  IconBoard,
   IconDownload,
   IconLoop,
   IconKeyboard,
@@ -45,6 +48,15 @@ interface Props {
   onToggleSidebar: () => void;
   onActivity: () => void;
   activityUnread: boolean;
+  projects: ProjectInfo[];
+  projectsRoot?: string;
+  projectDir: string;
+  onSwitchProject: (dir: string) => void;
+  onRefreshProjects: () => void;
+  projectBusy: boolean;
+  view: "studio" | "board";
+  onToggleBoard: () => void;
+  draftsCount: number;
 }
 
 export function TopBar(props: Props) {
@@ -82,6 +94,15 @@ export function TopBar(props: Props) {
           riff<span>box</span>
         </span>
       </div>
+
+      <ProjectSwitcher
+        projects={props.projects}
+        root={props.projectsRoot}
+        currentDir={props.projectDir}
+        busy={props.projectBusy}
+        onSwitch={props.onSwitchProject}
+        onRefresh={props.onRefreshProjects}
+      />
 
       <button
         class="icon-btn mobile-tracks-btn"
@@ -186,6 +207,18 @@ export function TopBar(props: Props) {
           title="Redo (⇧⌘Z)"
         >
           <IconRedo size={15} />
+        </button>
+        <button
+          class={`btn board-btn${props.view === "board" ? " is-active" : ""}`}
+          onClick={props.onToggleBoard}
+          aria-pressed={props.view === "board"}
+          title="Drafts board — compare and accept versions"
+        >
+          <IconBoard size={14} />
+          <span class="hide-mobile">Board</span>
+          <Show when={props.draftsCount > 0}>
+            <span class="board-count">{props.draftsCount}</span>
+          </Show>
         </button>
         <button class="btn accent-soft" onClick={props.onHum} title="Hum or sing a melody (R)">
           <IconMic size={14} />

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Drafts board** (`B` or the top-bar Board button): all versions as cards with arrangement
+  previews, track chips, tempo/key info, one-click audition, open-in-studio, accept and delete,
+  plus inline new-draft creation.
+- **Project switcher**: pick sibling song folders straight from the top bar; the studio reopens
+  that folder without restarting the server.
+- **Agent quickstart**: `AGENTS.md` now starts with self-serve install (`bun install && bun link`)
+  and project-creation steps; `CLAUDE.md` points to it and the README has a copy-paste prompt.
 - **Studio visual refresh**: Instrument Sans + DM Mono bundled locally, a warmer
   botanical ink palette with a volt-lime signal accent in dark and olive in light, custom pill-track
   range sliders, restyled selects and inputs, grain overlay, refreshed track palette, logo and favicon.
