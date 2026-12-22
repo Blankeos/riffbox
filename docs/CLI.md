@@ -22,7 +22,7 @@ Flags can appear anywhere after `riffbox` (before or after the command), as `--f
 | Flag | Applies to | Meaning |
 | --- | --- | --- |
 | `--dir <folder>` | all commands | Song folder. Default: `$RIFFBOX_DIR`, else the current directory. (`init` with no folder argument uses the current directory.) |
-| `--draft <name>` | `show`, `track *`, `notes *`, `render`, `take add`, `import` | Read/write `drafts/<name>.json` instead of `song.json`. |
+| `--draft <name>` | `show`, `track *`, `notes *`, `render`, `earshot`, `take add`, `import`, `import-midi` | Read/write `drafts/<name>.json` instead of `song.json`. |
 | `--json`, `-j` | most commands | Print machine-readable JSON instead of the human summary. |
 | `--help`, `-h` | all | Print help (same as running `riffbox` with no arguments). |
 | `--stdin` | `notes import`, `notes set` | Read the JSON payload from stdin. The positional form `-` does the same. |
@@ -46,9 +46,10 @@ name (`C4`, `F#3`, `Bb2`, `E♭3`), or a numeric string. C4 = 60. `velocity` is 
 0.01–1; values default to `start: 0`, `length: 1`, `velocity: 0.8`.
 
 **Song folder resolution.** `--dir` beats `$RIFFBOX_DIR` beats the current directory. File
-arguments to `take add`, `take store`, `analyze`, and `import` are resolved relative to your
-shell's current directory, *not* `--dir` — pass absolute paths if you are not standing in the
-song folder. Render result paths are absolute unless you pass a relative `--out`.
+arguments to `take add`, `take store`, `analyze`, `import`, `import-midi`, and `earshot` are
+resolved relative to your shell's current directory, *not* `--dir` — pass absolute paths if you
+are not standing in the song folder. Render result paths are absolute unless you pass a relative
+`--out`.
 
 ---
 
@@ -88,7 +89,7 @@ riffbox init my-song --empty --name "Night Drive" --bpm 118 --json
 
 Serve the studio UI and local API for the song folder on `http://127.0.0.1:<port>`.
 
-- Requires `song.json` in the song folder; otherwise exits with `No song.json in <dir>. Run riffbox init first.`
+- Requires `song.json` in the song folder; otherwise exits with `riffbox: No song.json in <dir>. Run \`riffbox init\` first, or pass \`--dir <song-folder>\`.`
 - If the port is taken, tries `port + 1` (once).
 - Opens your default browser unless `--no-open` is passed or `CI` is set.
 - Prints the URL and song folder, then stays in the foreground until `Ctrl-C`.
@@ -171,8 +172,8 @@ the raw notes array.
 Append one note. `--pitch` is required; defaults are `--start 0`, `--length 1`,
 `--velocity 0.8`. Invalid pitch, negative start, or non-positive length are errors. On drum
 tracks, a pitch outside the kit is snapped to the nearest kit voice when the file is saved
-(the human message may echo the pre-snap note name). `--json` prints the new note as saved by
-the command (pre-snap for drums).
+(for example `--pitch 40` saves and reports `D#2` / pitch `39`). Both human and `--json` output
+show the saved, snapped note.
 
 ```sh
 riffbox notes add Keys --pitch C4 --start 0 --length 1 --velocity 0.8
@@ -263,20 +264,25 @@ Render the song (or a draft) to `renders/` inside the song folder. Default mode:
 
 `<slug>` comes from the song name (lowercase; non-alphanumerics → `-`; fallback `song`);
 `<track-slug>` from the track name (fallback: track ID). Missing audio clips don't fail the
-render: human mode prints `warning: audio/<file> is missing` to stderr; `--json` output does not
-include warnings.
+render: human mode prints `warning: audio/<file> is missing` to stderr, and `--json` adds a
+top-level `warnings: ["audio/<file> is missing", …]` array when any are present.
 
 `--out <path>` overrides the output path for the single-file modes (`mix` or `midi`). Stems
-always go under `renders/stems/`. With `--mode all`, `mix` and `midi` both honor `--out`, so
-don't pass `--out` with `all` (the file gets overwritten by the MIDI).
+always go under `renders/stems/` (a `--out` with `--mode stems` is ignored). `--out` with
+`--mode all` is rejected with an error (`--out works with a single mode …`).
 
 `--json` prints:
 
 ```json
-{ "ok": true, "files": [{ "kind": "mix", "path": "/abs/song/renders/my-song-mix.wav" }] }
+{
+  "ok": true,
+  "files": [{ "kind": "mix", "path": "/abs/song/renders/my-song-mix.wav" }],
+  "warnings": ["audio/missing.wav is missing"]
+}
 ```
 
-`kind` is `"mix"`, `"stem"`, or `"midi"`.
+`kind` is `"mix"`, `"stem"`, or `"midi"`. `warnings` is omitted when every referenced audio file
+exists.
 
 ```sh
 riffbox render
@@ -392,6 +398,7 @@ protocol messages is written to stdout, so it is safe to launch from an MCP clie
 | `riffbox_analyze_audio` | `file`, `bpm?`, `quantize?` | Pitch-analyze a WAV against the project BPM (unless `bpm` given). Read-only. | `{ bpm, durationSec, notes }` JSON. |
 | `riffbox_earshot` | `file?`, `targetLufs?`, `draft?` | Render & critique the song/draft (or analyze a local WAV). | `EarshotReport` JSON. |
 | `riffbox_add_take` | `file`, `name?`, `quantize?`, `draft?` | Store WAV, detect melody, append `<Name> take` + `<Name> melody` tracks. | `{ audioFile, durationSec, notes, audioTrackId, melodyTrackId }` JSON. |
+| `riffbox_import_midi` | `file`, `keepTempo?`, `draft?` | Append tracks from a local `.mid` file (adopts its tempo unless `keepTempo: true`). | `{ ok, bpm, tracks: [{ id, name, kind, notes }] }` JSON. |
 | `riffbox_place_note` | — | Reference lookup only (despite the name, it does **not** place a note). | JSON with note naming, units, synth presets, and the drum pitch map. |
 
 There is no MCP tool to delete a single note, or to edit project-level fields like `bpm`,
@@ -418,8 +425,8 @@ prints:
 ### `riffbox help` / `riffbox --help` / `riffbox -h`
 
 Print the command overview and exit. The help text lists the main commands; this document also
-covers the unlisted conveniences (`take store`, `instruments`, `tracks`, `drafts`, `note`,
-`new`, `remove`, `-j`).
+covers aliases and conveniences not shown in help (`tracks`, `drafts`, `note`, `new`, `remove`,
+`ls`/`remove` subcommand aliases, `-j`, `--version`).
 
 ---
 
@@ -428,6 +435,7 @@ covers the unlisted conveniences (`take store`, `instruments`, `tracks`, `drafts
 | Variable | Effect |
 | --- | --- |
 | `RIFFBOX_DIR` | Default song folder for commands that don't pass `--dir` or a folder argument (not used by `init` with no argument — it targets the current directory). |
+| `RIFFBOX_PROJECTS_DIR` | Folder whose immediate subfolders the studio lists in the project switcher. Default: the parent folder of the song folder. |
 | `CI` | When set, `riffbox studio` doesn't try to open a browser. |
 
 ---
@@ -481,8 +489,11 @@ riffbox render --mode all
 | Method & path | Purpose |
 | --- | --- |
 | `GET /api/health` | `{ ok: true, name: "riffbox", dir }`. |
-| `GET /api/state?draft=<name>` | Project + main + draft list + instruments for the studio. |
-| `GET /api/events` | Server-Sent Events stream; emits `{ type: "change" }` / `{ type: "rendered" }` when files change. |
+| `GET /api/state?draft=<name>` | `{ songDir, draft, project, main, drafts, activity, instruments }` for the studio. |
+| `GET /api/board` | `{ songDir, main, mainMtimeMs, drafts }` where each draft includes its full `project`. |
+| `GET /api/projects` | `{ root, current, projects }` — sibling song folders for the project switcher. |
+| `POST /api/project` (body `{ dir }`) | Switch the server to another song folder inside the projects root. |
+| `GET /api/events` | Server-Sent Events stream; pushes `change` (disk edits), `changed` (studio saves), `rendered`, `activity`, and `project` events. |
 | `PUT /api/song` | Save a project to `song.json` (body = project JSON). |
 | `PUT /api/draft/<name>` | Save a project to `drafts/<name>.json`. |
 | `POST /api/draft` | Create a draft: `{ name, from }`. |

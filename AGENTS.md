@@ -9,12 +9,18 @@ tells you how to be useful without stepping on the human's work.
 ## 🚀 Handed this repo? Install first
 
 If you are an agent asked to make music with riffbox and the `riffbox` CLI is not on PATH yet,
-do this yourself — don't ask the human to set it up:
+do this yourself — don't ask the human to set it up. First check `riffbox version`. If that
+fails, run (Bun 1.3+; no `bun install` needed, `ui/dist` is prebuilt):
 
 ```sh
-bun install
-bun link          # puts `riffbox` on PATH; needs Bun 1.3+ (ui/dist is prebuilt)
+git clone https://github.com/Blankeos/riffbox.git ~/riffbox
+cd ~/riffbox && bun link
+riffbox version
 ```
+
+Already have a checkout? Just run `bun link` inside it. If `riffbox` still isn't found, `~/.bun/bin`
+isn't on PATH: call `~/.bun/bin/riffbox` or `bun run ~/riffbox/src/cli.ts …` instead. Do not try
+`bunx riffbox` — it isn't published to npm.
 
 Then create a song folder (outside the riffbox checkout, or beside the project's assets if it
 should live in that repo) and work in drafts:
@@ -50,8 +56,8 @@ riffbox notes ls <track> --json
 ```
 
 If you're not in the song folder, add `--dir /path/to/song` to every command (or set
-`RIFFBOX_DIR`). File arguments to `take add`, `take store`, `analyze`, and `import` resolve
-from your shell's current directory, not `--dir` — use absolute paths. Full format reference:
+`RIFFBOX_DIR`). File arguments to `take add`, `take store`, `analyze`, `import`, `import-midi`,
+and `earshot` resolve from your shell's current directory, not `--dir` — use absolute paths. Full format reference:
 [`docs/FORMAT.md`](docs/FORMAT.md); full CLI reference: [`docs/CLI.md`](docs/CLI.md).
 
 ## 🧭 Rules of the house
@@ -227,18 +233,21 @@ flags, output shapes, and edge cases. `riffbox` below means the linked binary (o
 | `notes rm <track> <note-id>` / `notes clear <track>` | Delete one note / all notes. |
 | `draft list` / `draft new <name> [--from main\|<draft>]` / `draft show <name>` / `draft accept <name>` / `draft rm <name>` | Draft lifecycle. |
 | `render [--draft] [--mode mix\|stems\|midi\|all] [--out <path>] [--json]` | Write `renders/<slug>-mix.wav`, `renders/stems/<slug>-<track>.wav`, `renders/<slug>.mid`. |
+| `earshot [file.wav] [--draft] [--target-lufs -14] [--json]` | Listen & critique: LUFS, peaks, stereo, bands, key/tempo, loop seam, stems + checklist. |
 | `take add <file.wav> [--name Voice] [--quantize 0.25] [--draft]` | Store WAV, detect melody, append `<Name> take` + `<Name> melody`. |
 | `take store <file.wav> [--name take]` | Copy WAV into `audio/` only. |
 | `analyze <file.wav> [--bpm 100] [--quantize 0.25] [--json]` | Read-only pitch analysis. |
 | `import <file.wav> [--name Clip] [--draft]` | Add a plain audio clip track (no pitch analysis). |
+| `import-midi <file.mid> [--keep-tempo] [--draft]` | Append tracks from a Standard MIDI File. |
 | `instruments [--json]` | List presets, kit, drum voices. |
 | `mcp [--dir]` | MCP server over stdio. |
 | `version` | Print version. |
 
 Gotchas worth remembering: `track` accepts an ID or a unique case-insensitive name; `notes
-import/set` always mint new IDs; `--out` only makes sense for single-file modes (`mix` or
-`midi`) — don't pass it with `--mode all`; the CLI's `render --json` omits missing-audio
-warnings (human mode prints them to stderr); `analyze` defaults to 100 BPM, not the song's BPM.
+import/set` always mint new IDs; `--out` only works with single-file modes (`mix` or `midi`) —
+`--mode all` rejects it; the CLI's `render --json` includes `warnings: [...]` when audio files
+are missing (human mode prints them to stderr); `analyze` defaults to 100 BPM, not the song's BPM
+(MCP `riffbox_analyze_audio` defaults to the song's BPM).
 
 ## 🔧 MCP tools
 
