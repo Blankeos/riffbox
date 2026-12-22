@@ -115,16 +115,16 @@ export interface ServerState {
 
 export const GUTTER = 58;
 export const TRACK_PALETTE = [
-  "#ffb454",
-  "#6ee7b7",
-  "#7dd3fc",
-  "#f9a8d4",
-  "#c4b5fd",
-  "#fca5a5",
-  "#fde68a",
-  "#86efac",
-  "#93c5fd",
-  "#f0abfc",
+  "#EFD873",
+  "#79DDB1",
+  "#82C9F2",
+  "#F29BB8",
+  "#B6A4F7",
+  "#F5AE7D",
+  "#D8F269",
+  "#93DB8B",
+  "#98B2F5",
+  "#E499EA",
 ];
 
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];

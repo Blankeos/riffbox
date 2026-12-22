@@ -3,6 +3,7 @@ import type { Note, RiffProject, Track } from "../types";
 import { GUTTER, TRACK_PALETTE, clamp, isBlackKey, newId, noteName, songBeats } from "../types";
 import { Waveform } from "./Waveform";
 import { IconMic, IconSpark } from "../icons";
+import { Range } from "./Range";
 
 interface EditorProps {
   project: RiffProject;
@@ -124,8 +125,8 @@ export function Editor(props: EditorProps) {
           </Show>
           <div class="zoom-wrap">
             <span class="hint">zoom</span>
-            <input
-              type="range"
+            <Range
+              
               min="20"
               max="96"
               step="1"

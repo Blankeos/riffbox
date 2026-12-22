@@ -252,7 +252,7 @@ export function midiToTracks(input: Uint8Array): MidiImport {
         name: cleanName,
         kind: isDrums ? "drums" : "synth",
         instrument: isDrums ? "studio" : instrumentForProgram(program),
-        color: ["#ffb454", "#6ee7b7", "#7dd3fc", "#f9a8d4", "#c4b5fd", "#fca5a5"][colorIndex++ % 6],
+        color: ["#EFD873", "#79DDB1", "#82C9F2", "#F29BB8", "#B6A4F7", "#F5AE7D"][colorIndex++ % 6],
         volume: 1,
         pan: 0,
         notes,

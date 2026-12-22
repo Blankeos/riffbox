@@ -121,7 +121,7 @@ interface Track {
 
 Default track palette (`TRACK_COLORS`, cycled by track index):
 
-`#ffb454` `#6ee7b7` `#7dd3fc` `#f9a8d4` `#c4b5fd` `#fca5a5` `#fde68a` `#86efac` `#93c5fd` `#f0abfc`
+`#EFD873` `#79DDB1` `#82C9F2` `#F29BB8` `#B6A4F7` `#F5AE7D` `#D8F269` `#93DB8B` `#98B2F5` `#E499EA`
 
 ---
 
@@ -271,7 +271,7 @@ non-alphanumerics collapsed to `-`, trimmed, max 24 chars (defaults: `take` for 
 5. Clamp detected pitches to MIDI 36–96 (C2–C7); velocity = `clamp(0.35 + rms × 3.2, 0.28, 1)`
    rounded to 2 decimals; trim earlier notes so they end where the next note starts.
 6. Append two tracks, leaving every existing track untouched:
-   - **`<Name> take`** — `kind: "audio"`, color `#7dd3fc`, volume 1, pan 0, one clip at beat 0
+   - **`<Name> take`** — `kind: "audio"`, color `#82C9F2`, volume 1, pan 0, one clip at beat 0
      whose length is `max(0.25, durationSec × bpm / 60)` beats, gain 1.
    - **`<Name> melody`** — `kind: "synth"`, `instrument: "keys"`, volume 0.9, pan 0, color from
      the palette, `notes` = detected notes.
@@ -458,7 +458,7 @@ A complete, valid 2-bar project (renders cleanly to 5.45 s of audio):
       "name": "Bass",
       "kind": "synth",
       "instrument": "bass",
-      "color": "#6ee7b7",
+      "color": "#79DDB1",
       "volume": 0.95,
       "pan": 0,
       "notes": [
@@ -492,7 +492,7 @@ An audio track for a hummed take stored as `audio/hum-5d1853.wav` (18.4 beats �
   "id": "t-9dab8f5d",
   "name": "Hum take",
   "kind": "audio",
-  "color": "#7dd3fc",
+  "color": "#82C9F2",
   "volume": 1,
   "pan": 0,
   "notes": [],

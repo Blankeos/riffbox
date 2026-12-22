@@ -4,6 +4,7 @@ import {
   IconActivity,
   IconDownload,
   IconLoop,
+  IconKeyboard,
   IconMic,
   IconMoon,
   IconPause,
@@ -40,6 +41,7 @@ interface Props {
   onHum: () => void;
   onExport: () => void;
   onThemeToggle: () => void;
+  onKeys: () => void;
   onToggleSidebar: () => void;
   onActivity: () => void;
   activityUnread: boolean;
@@ -69,11 +71,11 @@ export function TopBar(props: Props) {
     <header class="topbar">
       <div class="brand" title="riffbox — a tiny DAW that lives in a folder">
         <span class="brand-mark" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-            <rect x="3" y="9" width="3.4" height="6" rx="1.7" fill="#ffb454" />
-            <rect x="8.2" y="4" width="3.4" height="16" rx="1.7" fill="#6ee7b7" />
-            <rect x="13.4" y="7" width="3.4" height="10" rx="1.7" fill="#7dd3fc" />
-            <rect x="18.6" y="10" width="3.4" height="4" rx="1.7" fill="#f9a8d4" />
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="3" y="9" width="3.4" height="6" rx="1.7" fill="currentColor" />
+            <rect x="8.2" y="4" width="3.4" height="16" rx="1.7" fill="currentColor" />
+            <rect x="13.4" y="7" width="3.4" height="10" rx="1.7" fill="currentColor" fill-opacity="0.72" />
+            <rect x="18.6" y="10" width="3.4" height="4" rx="1.7" fill="currentColor" fill-opacity="0.45" />
           </svg>
         </span>
         <span class="brand-name">
@@ -204,9 +206,17 @@ export function TopBar(props: Props) {
         </button>
         <button
           class="icon-btn"
+          onClick={props.onKeys}
+          aria-label="Keyboard shortcuts"
+          title="Keyboard shortcuts (?)"
+        >
+          <IconKeyboard size={15} />
+        </button>
+        <button
+          class="icon-btn"
           onClick={props.onThemeToggle}
           aria-label="Toggle light or dark theme"
-          title="Toggle theme"
+          title="Toggle theme (T)"
         >
           {props.theme === "dark" ? <IconSun size={15} /> : <IconMoon size={15} />}
         </button>

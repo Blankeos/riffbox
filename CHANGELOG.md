@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Studio visual refresh**: Instrument Sans / Instrument Serif / DM Mono bundled locally, a warmer
+  botanical ink palette with a volt-lime signal accent in dark and olive in light, custom pill-track
+  range sliders, restyled selects and inputs, grain overlay, refreshed track palette, logo and favicon.
+- **Keyboard-fast editing**: `?` (or the top-bar keyboard button) opens a shortcut sheet. Nudge,
+  transpose (Shift = octave), resize, duplicate (`D`) and delete selected notes from the keyboard;
+  `1–9` jump to tracks, `↑`/`↓` cycle tracks, `←`/`→` scrub (`Shift` = bar), `M`/`S` mute/solo,
+  `R` hum, `E` export, `L` loop, `T` theme, `Home` rewind.
+
+
 ## 0.1.0 — 2026-12-22
 
 First public release. A local-first music studio that lives in a folder — for humans and agents.

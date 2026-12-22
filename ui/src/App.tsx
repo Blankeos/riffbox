@@ -12,9 +12,10 @@ import { HumModal } from "./components/HumModal";
 import { ExportModal } from "./components/ExportModal";
 import { Toasts, type ToastItem } from "./components/Toasts";
 import { ActivityPanel } from "./components/ActivityPanel";
+import { ShortcutsModal } from "./components/ShortcutsModal";
 import type { ActivityEvent } from "./types";
 
-type ModalKind = null | "hum" | "export";
+type ModalKind = null | "hum" | "export" | "keys";
 
 let toastSeq = 0;
 
@@ -537,37 +538,155 @@ export function App() {
     const tag = target?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
     const mod = e.metaKey || e.ctrlKey;
-    if (mod && e.key.toLowerCase() === "z") {
+    const key = e.key.toLowerCase();
+    if (mod && key === "z") {
       e.preventDefault();
       if (e.shiftKey) redo();
       else undo();
       return;
     }
-    if (mod && e.key.toLowerCase() === "y") {
+    if (mod && key === "y") {
       e.preventDefault();
       redo();
       return;
     }
-    if (mod && e.key.toLowerCase() === "s") {
+    if (mod && key === "s") {
       e.preventDefault();
       void flushSave().then(() => toast("Saved", "success"));
       return;
     }
+    if (mod || e.altKey) return;
+
+    const p = project();
+    if (!p) return;
+
+    if (e.key === "?") {
+      e.preventDefault();
+      setModal("keys");
+      return;
+    }
     if (e.code === "Space") {
+      // Keep focused buttons/sidebar rows keyboard-operable with Space.
+      if (target?.closest("button, a, [role='button'], [role='tab']")) return;
       e.preventDefault();
-      if (project()) player.toggle();
-    } else if (e.key.toLowerCase() === "r") {
+      player.toggle();
+      return;
+    }
+    if (e.key === "Home") {
       e.preventDefault();
-      void openHum();
-    } else if (e.key.toLowerCase() === "l") {
+      player.seek(0);
+      return;
+    }
+
+    // 1–9 jump straight to a track.
+    if (key >= "1" && key <= "9") {
+      const tr = p.tracks[Number(key) - 1];
+      if (tr) {
+        e.preventDefault();
+        selectTrack(tr.id);
+      }
+      return;
+    }
+
+    const track = selectedTrack();
+    if (key === "m" && track) {
+      e.preventDefault();
+      toggleMute(track.id);
+      return;
+    }
+    if (key === "s" && track) {
+      e.preventDefault();
+      toggleSolo(track.id);
+      return;
+    }
+    if (key === "l") {
       e.preventDefault();
       toggleLoop();
-    } else if (e.key === "Delete" || e.key === "Backspace") {
-      if (selectedNoteId()) {
+      return;
+    }
+    if (key === "r") {
+      e.preventDefault();
+      void openHum();
+      return;
+    }
+    if (key === "e") {
+      e.preventDefault();
+      void openExport();
+      return;
+    }
+    if (key === "t") {
+      e.preventDefault();
+      toggleTheme();
+      return;
+    }
+
+    const selectedId = selectedNoteId();
+    const note =
+      selectedId && track?.kind === "synth" ? track.notes.find((n) => n.id === selectedId) : undefined;
+    if (note && track) {
+      const step = snap();
+      if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
         deleteSelectedNote();
+        return;
       }
-    } else if (e.key === "Escape") {
+      if (key === "d") {
+        e.preventDefault();
+        const source = { ...note };
+        const id = newId("n");
+        commit((proj) => {
+          const tr = proj.tracks.find((t) => t.id === track.id);
+          if (!tr) return;
+          const maxStart = Math.max(0, songBeats(proj) - source.length);
+          tr.notes.push({ ...source, id, start: Math.min(maxStart, source.start + source.length) });
+        });
+        setSelectedNoteId(id);
+        return;
+      }
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown") {
+        e.preventDefault();
+        const dir = e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 1;
+        commit((proj) => {
+          const tr = proj.tracks.find((t) => t.id === track.id);
+          const n = tr?.notes.find((x) => x.id === note.id);
+          if (!tr || !n) return;
+          if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+            if (e.shiftKey) {
+              n.length = Math.max(step, Math.round((n.length + dir * step) / step) * step);
+              n.start = Math.min(n.start, Math.max(0, songBeats(proj) - n.length));
+            } else {
+              n.start = clamp(n.start + dir * step, 0, Math.max(0, songBeats(proj) - n.length));
+            }
+          } else {
+            n.pitch = clamp(n.pitch + dir * (e.shiftKey ? 12 : 1), 0, 127);
+          }
+        });
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setSelectedNoteId(null);
+        return;
+      }
+    }
+
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      if (!p.tracks.length) return;
+      e.preventDefault();
+      const idx = Math.max(0, p.tracks.findIndex((t) => t.id === selectedTrackId()));
+      const delta = e.key === "ArrowUp" ? -1 : 1;
+      const next = p.tracks[(idx + delta + p.tracks.length) % p.tracks.length];
+      selectTrack(next.id);
+      return;
+    }
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      const cur = Math.round(player.position() * (p.bpm / 60));
+      const delta = (e.shiftKey ? p.beatsPerBar || 4 : 1) * (e.key === "ArrowLeft" ? -1 : 1);
+      seekBeat(cur + delta);
+      return;
+    }
+    if (e.key === "Escape") {
       if (activityOpen()) {
         setActivityOpen(false);
         setSelectedNoteId(null);
@@ -646,6 +765,7 @@ export function App() {
           onHum={() => void openHum()}
           onExport={() => void openExport()}
           onThemeToggle={toggleTheme}
+          onKeys={() => setModal("keys")}
           onToggleSidebar={() => setSidebarOpen(!sidebarOpen())}
           onActivity={() => {
             setActivityOpen(!activityOpen());
@@ -748,8 +868,8 @@ export function App() {
                 : `${renderPending() ? "rendering…" : "saved"}`}
           </span>
           <span class="hide-mobile">
-            <span class="kbd">Space</span> play · <span class="kbd">R</span> hum · <span class="kbd">L</span> loop ·{" "}
-            <span class="kbd">⌘Z</span> undo
+            <span class="kbd">Space</span> play · <span class="kbd">R</span> hum ·{" "}
+            <span class="kbd">1–9</span> tracks · <span class="kbd">?</span> all keys
           </span>
           <span class="grow" />
           <span class="hide-mobile">{state()?.songDir}</span>
@@ -760,6 +880,9 @@ export function App() {
         </Show>
         <Show when={modal() === "export"}>
           <ExportModal project={p} draft={draft()} onClose={() => setModal(null)} />
+        </Show>
+        <Show when={modal() === "keys"}>
+          <ShortcutsModal onClose={() => setModal(null)} />
         </Show>
 
         <Show when={activityOpen()}>

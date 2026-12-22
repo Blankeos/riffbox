@@ -45,7 +45,7 @@ export interface Track {
   kind: TrackKind;
   /** Synth preset id for `synth`, kit id for `drums`, ignored for `audio`. */
   instrument?: string;
-  /** Accent color (hex like `#ffb454`); assigned automatically when omitted. */
+  /** Accent color (hex like `#EFD873`); assigned automatically when omitted. */
   color?: string;
   /** Linear mix level, 0..1.5 (1 = unity). */
   volume: number;
@@ -80,16 +80,16 @@ export interface RiffProject {
 }
 
 export const TRACK_COLORS = [
-  "#ffb454",
-  "#6ee7b7",
-  "#7dd3fc",
-  "#f9a8d4",
-  "#c4b5fd",
-  "#fca5a5",
-  "#fde68a",
-  "#86efac",
-  "#93c5fd",
-  "#f0abfc",
+  "#EFD873",
+  "#79DDB1",
+  "#82C9F2",
+  "#F29BB8",
+  "#B6A4F7",
+  "#F5AE7D",
+  "#D8F269",
+  "#93DB8B",
+  "#98B2F5",
+  "#E499EA",
 ];
 
 export const DRUM_VOICES: { pitch: number; id: string; name: string; short: string }[] = [

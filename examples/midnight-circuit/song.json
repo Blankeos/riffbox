@@ -15,7 +15,7 @@
       "id": "drums",
       "name": "Drums",
       "kind": "drums",
-      "color": "#ffb454",
+      "color": "#EFD873",
       "volume": 0.68,
       "pan": 0,
       "notes": [
@@ -852,7 +852,7 @@
       "id": "bass",
       "name": "Bass",
       "kind": "synth",
-      "color": "#6ee7b7",
+      "color": "#79DDB1",
       "volume": 0.42,
       "pan": 0,
       "notes": [
@@ -1199,7 +1199,7 @@
       "id": "pad",
       "name": "Pad",
       "kind": "synth",
-      "color": "#c4b5fd",
+      "color": "#B6A4F7",
       "volume": 0.82,
       "pan": -0.12,
       "notes": [
@@ -1378,7 +1378,7 @@
       "id": "lead",
       "name": "Pluck lead",
       "kind": "synth",
-      "color": "#7dd3fc",
+      "color": "#82C9F2",
       "volume": 1,
       "pan": 0.16,
       "notes": [

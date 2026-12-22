@@ -97,6 +97,14 @@ editor:
 
 - **Synth → piano roll.** Click to add a note, drag to move, double-click to remove. Snap
   selector (1/4, 1/8, 1/16, 1/32), zoom slider, `Delete` removes the selected note.
+- **Keyboard-fast.** Press `?` (or the keyboard button in the top bar) for the full shortcut
+  sheet. `Space` plays, `Home` returns to the start, `←`/`→` scrub by beat (`Shift` = bar), `1–9`
+  jump to a track, `↑`/`↓` cycle tracks, `M`/`S` mute/solo, `R` hums, `E` exports, `L` loops,
+  `T` flips the theme. Select a note in the piano roll and use `←`/`→` to nudge by snap,
+  `↑`/`↓` to transpose (`Shift` = octave), `Shift`+`←`/`→` to resize, `D` to duplicate, and
+  `Delete` to remove.
+
+![keyboard shortcuts](docs/screenshots/shortcuts.png)
 - **Drums → step grid.** One row per kit voice (kick, snare, clap, rim, closed/open hat, toms,
   crash, ride). Click cells to place or remove hits.
 - **Audio → take cards.** Shows each clip's waveform, start beat, and length, with a shortcut

@@ -68,7 +68,7 @@ riffbox init my-song --empty --name "Sketch" --bpm 112 --bars 8
 | Flag / arg | Meaning |
 | --- | --- |
 | `[folder]` | Target folder (created if missing). Default: `--dir`, else the current directory. |
-| `--empty` | Skip the demo song. Creates a skeleton at `104` BPM with `bars` 8, key `C minor`, `master { volume: 0.9, space: 0.12 }` and two empty tracks: **Drums** (`drums/studio`, color `#ffb454`, volume 0.95) and **Keys** (`synth/keys`, color `#6ee7b7`, volume 0.9). |
+| `--empty` | Skip the demo song. Creates a skeleton at `104` BPM with `bars` 8, key `C minor`, `master { volume: 0.9, space: 0.12 }` and two empty tracks: **Drums** (`drums/studio`, color `#EFD873`, volume 0.95) and **Keys** (`synth/keys`, color `#79DDB1`, volume 0.9). |
 | `--name <title>` | Song name (default `"Untitled song"` with `--empty`; overrides the demo name otherwise). |
 | `--bpm <n>` | Tempo; clamped to 30–300 when saved. |
 | `--bars <n>` | Length in bars; clamped to 1–512 when saved. |

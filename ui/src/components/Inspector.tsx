@@ -1,6 +1,7 @@
 import { createEffect, createSignal, For, Show } from "solid-js";
 import type { InstrumentInfo, RiffProject, Track } from "../types";
 import { TRACK_PALETTE, newId } from "../types";
+import { Range } from "./Range";
 
 interface Props {
   project: RiffProject;
@@ -112,8 +113,8 @@ export function Inspector(props: Props) {
                   </span>
                   <span class="slider-val">{Math.round(track().volume * 100)}%</span>
                 </div>
-                <input
-                  type="range"
+                <Range
+                  
                   min="0"
                   max="1.5"
                   step="0.01"
@@ -136,8 +137,8 @@ export function Inspector(props: Props) {
                   </span>
                   <span class="slider-val">{panLabel(track().pan)}</span>
                 </div>
-                <input
-                  type="range"
+                <Range
+                  
                   min="-1"
                   max="1"
                   step="0.05"
@@ -226,8 +227,8 @@ export function Inspector(props: Props) {
             </span>
             <span class="slider-val">{Math.round(props.project.master.volume * 100)}%</span>
           </div>
-          <input
-            type="range"
+          <Range
+            
             min="0"
             max="1.5"
             step="0.01"
@@ -249,8 +250,8 @@ export function Inspector(props: Props) {
             </span>
             <span class="slider-val">{Math.round((props.project.master.space ?? 0) * 100)}%</span>
           </div>
-          <input
-            type="range"
+          <Range
+            
             min="0"
             max="1"
             step="0.01"
@@ -272,8 +273,8 @@ export function Inspector(props: Props) {
             </span>
             <span class="slider-val">{Math.round((props.project.swing ?? 0) * 100)}%</span>
           </div>
-          <input
-            type="range"
+          <Range
+            
             min="0"
             max="0.5"
             step="0.01"
