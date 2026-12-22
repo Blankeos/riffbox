@@ -158,7 +158,7 @@ export function loadProject(dir: string, draft?: string | null): RiffProject {
   const path = draft ? draftPath(dir, draft) : songPath(dir);
   if (!existsSync(path)) {
     throw new Error(
-      draft ? `Draft "${draft}" does not exist in ${join(dir, DRAFTS_DIR)}` : `No song.json in ${dir}. Run \`riffbox init\` first.`,
+      draft ? `Draft "${draft}" does not exist in ${join(dir, DRAFTS_DIR)}` : `No song.json in ${dir}. Run \`riffbox init\` first, or pass \`--dir <song-folder>\`.`,
     );
   }
   let parsed: unknown;

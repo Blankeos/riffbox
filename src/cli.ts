@@ -94,9 +94,10 @@ USAGE
   riffbox init [folder] [--name "Song"] [--bpm 100] [--bars 8] [--empty]
   riffbox studio [--port 4173] [--no-open]
   riffbox show [--draft <name>] [--json]
-  riffbox track add <name> [--kind synth|drums|audio] [--instrument keys] [--draft <name>]
-  riffbox track set <track> [--name] [--instrument] [--volume 1] [--pan 0] [--mute|--unmute] [--solo|--unsolo]
-  riffbox track rm <track>
+  riffbox track ls [--json]
+  riffbox track add <name> [--kind synth|drums|audio] [--instrument <id>] [--volume 1] [--pan 0] [--color css] [--draft <name>]
+  riffbox track set <track> [--name] [--instrument] [--volume 1] [--pan 0] [--color css] [--mute|--unmute] [--solo|--unsolo] [--draft <name>]
+  riffbox track rm <track> [--draft <name>]
   riffbox notes ls <track>
   riffbox notes add <track> --pitch C4 --start 0 --length 1 [--velocity 0.8]
   riffbox notes import <track> <file.json|-->      # [{pitch,start,length,velocity}] (--stdin reads stdin)
@@ -110,17 +111,19 @@ USAGE
   riffbox draft rm <name>
   riffbox render [--draft <name>] [--mode mix|stems|midi|all] [--out file.wav] [--json]
   riffbox earshot [file.wav] [--draft <name>] [--target-lufs -14] [--json]   # listen + critique
-  riffbox take add <file.wav> [--name "Hum"] [--quantize 0.25] [--draft <name>]
+  riffbox take add <file.wav> [--name Voice] [--quantize 0.25] [--draft <name>]
+  riffbox take store <file.wav> [--name take]      # copy a WAV into audio/ only
   riffbox analyze <file.wav> [--bpm 100] [--quantize 0.25] [--json]
-  riffbox import <file.wav> [--name "Clip"]        # add a plain audio clip track
-  riffbox import-midi <file.mid> [--keep-tempo]    # add MIDI tracks (and use the file tempo)
-  riffbox mcp                                      # MCP server on stdio (for agents)
+  riffbox import <file.wav> [--name <name>] [--draft <name>]   # add a plain audio clip track
+  riffbox import-midi <file.mid> [--keep-tempo] [--draft <name>]  # add MIDI tracks (and use the file tempo)
+  riffbox instruments [--json]                     # list synth presets and drum voices
+  riffbox mcp [--dir <folder>]                     # MCP server on stdio (for agents)
   riffbox version
 
 GLOBAL FLAGS
   --dir <folder>   song folder (default: current folder or RIFFBOX_DIR)
   --draft <name>   edit/render a draft instead of song.json (where supported)
-  --json           machine-readable output
+  --json, -j       machine-readable output
   --no-open        studio: don't open the browser
 
 Everything lives in plain files: song.json, drafts/<name>.json, audio/*.wav, renders/*.
