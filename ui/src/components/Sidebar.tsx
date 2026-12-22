@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, For, Index, onCleanup, onMount, Show } from "solid-js";
 import type { DraftInfo, InstrumentInfo, RiffProject, Track, TrackKind } from "../types";
 import { TRACK_PALETTE } from "../types";
 import { IconCheck, IconClose, IconDrums, IconKeyboard, IconMic, IconPlus, IconTrash, IconWave } from "../icons";
@@ -118,6 +118,7 @@ export function Sidebar(props: Props) {
             tabindex="0"
             onClick={() => props.onOpenDraft(null)}
             onKeyDown={(e) => {
+              if (e.target !== e.currentTarget) return;
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
                 props.onOpenDraft(null);
@@ -145,6 +146,7 @@ export function Sidebar(props: Props) {
                   if (confirmDelete() !== d.name) props.onOpenDraft(d.name);
                 }}
                 onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
                     props.onOpenDraft(d.name);
@@ -221,48 +223,49 @@ export function Sidebar(props: Props) {
               Tracks <span class="section-count">{props.project.tracks.length}</span>
             </span>
           </div>
-          <For each={props.project.tracks}>
+          <Index each={props.project.tracks}>
             {(track) => (
               <div
-                class={`track-row${props.selectedTrackId === track.id ? " active" : ""}`}
+                class={`track-row${props.selectedTrackId === track().id ? " active" : ""}`}
                 role="button"
                 tabindex="0"
-                onClick={() => props.onSelectTrack(track.id)}
+                onClick={() => props.onSelectTrack(track().id)}
                 onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    props.onSelectTrack(track.id);
+                    props.onSelectTrack(track().id);
                   }
                 }}
               >
-                <span class="track-swatch" style={{ background: track.color ?? TRACK_PALETTE[0] }} />
+                <span class="track-swatch" style={{ background: track().color ?? TRACK_PALETTE[0] }} />
                 <div class="track-text">
-                  <div class="track-name">{track.name}</div>
-                  <div class="track-kind">{instrumentLabel(track)}</div>
+                  <div class="track-name">{track().name}</div>
+                  <div class="track-kind">{instrumentLabel(track())}</div>
                 </div>
                 <div class="track-buttons" onClick={(e) => e.stopPropagation()}>
                   <button
-                    class={`ms-btn${track.mute ? " mute-on" : ""}`}
-                    aria-label={`Mute ${track.name}`}
-                    aria-pressed={!!track.mute}
+                    class={`ms-btn${track().mute ? " mute-on" : ""}`}
+                    aria-label={`Mute ${track().name}`}
+                    aria-pressed={!!track().mute}
                     title="Mute"
-                    onClick={() => props.onToggleMute(track.id)}
+                    onClick={() => props.onToggleMute(track().id)}
                   >
                     M
                   </button>
                   <button
-                    class={`ms-btn${track.solo ? " solo-on" : ""}`}
-                    aria-label={`Solo ${track.name}`}
-                    aria-pressed={!!track.solo}
+                    class={`ms-btn${track().solo ? " solo-on" : ""}`}
+                    aria-label={`Solo ${track().name}`}
+                    aria-pressed={!!track().solo}
                     title="Solo"
-                    onClick={() => props.onToggleSolo(track.id)}
+                    onClick={() => props.onToggleSolo(track().id)}
                   >
                     S
                   </button>
                 </div>
               </div>
             )}
-          </For>
+          </Index>
 
           <div class="add-track-wrap" ref={addWrap}>
             <button

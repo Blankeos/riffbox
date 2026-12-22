@@ -3732,3 +3732,10 @@ html[data-theme="light"] .activity-kind.kind-audio {
     scroll-behavior: auto !important;
   }
 }
+
+/* Keyboard contextual hint in the status bar */
+.statusbar .status-hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
