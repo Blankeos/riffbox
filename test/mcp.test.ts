@@ -260,6 +260,13 @@ describe("riffbox MCP server (stdio, newline-delimited JSON-RPC)", () => {
     expect(badDraft.isError).toBe(true);
     expect(badDraft.text).toContain("name is required");
     expect(existsSync(join(dir, "drafts", "undefined.json"))).toBe(false);
+
+    const dupTrack = await callTool("riffbox_add_track", { name: "keys", kind: "synth" });
+    expect(dupTrack.isError).toBe(true);
+    expect(dupTrack.text).toContain("already exists");
+    const missingName = await callTool("riffbox_add_track", { kind: "synth" });
+    expect(missingName.isError).toBe(true);
+    expect(missingName.text).toContain("name is required");
   });
 
   test("riffbox_render validates mode and reports missing audio warnings", async () => {

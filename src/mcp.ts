@@ -5,6 +5,7 @@ import { createInterface } from "node:readline";
 import {
   acceptDraft,
   addTakeFromFile,
+  assertUniqueTrackName,
   createDraft,
   deleteDraft,
   findTrack,
@@ -14,6 +15,7 @@ import {
   saveProject,
   songDir,
   audioPath,
+  uniqueTrackName,
 } from "./core/project.ts";
 import { renderProject } from "./core/render.ts";
 import { encodeWav, decodeWav, toMono } from "./core/wav.ts";
@@ -313,7 +315,8 @@ async function callTool(dir: string, name: string, args: Json): Promise<string> 
       const project = loadProject(dir, draft);
       const kind = args.kind;
       if (!["synth", "drums", "audio"].includes(kind)) throw new Error("kind must be synth, drums or audio");
-      const trackName = requireString(args, "name");
+      const trackName = requireString(args, "name").trim().slice(0, 80);
+      assertUniqueTrackName(project, trackName);
       const track: Track = {
         id: newId("t"),
         name: trackName,
@@ -334,7 +337,11 @@ async function callTool(dir: string, name: string, args: Json): Promise<string> 
     case "riffbox_set_track": {
       const project = loadProject(dir, draft);
       const track = findTrack(project, requireString(args, "track"));
-      if (typeof args.name === "string") track.name = args.name;
+      if (typeof args.name === "string") {
+        const nextName = args.name.trim().slice(0, 80) || track.name;
+        assertUniqueTrackName(project, nextName, track.id);
+        track.name = nextName;
+      }
       if (typeof args.instrument === "string") track.instrument = args.instrument;
       if (typeof args.volume === "number") track.volume = args.volume;
       if (typeof args.pan === "number") track.pan = args.pan;
@@ -406,16 +413,8 @@ async function callTool(dir: string, name: string, args: Json): Promise<string> 
       const parsed = midiToTracks(new Uint8Array(readFileSync(path)));
       if (parsed.tracks.length === 0) throw new Error("No notes found in that MIDI file");
       const project = loadProject(dir, draft);
-      const names = new Set(project.tracks.map((t) => t.name));
       for (const tr of parsed.tracks) {
-        let nm = tr.name;
-        if (names.has(nm)) {
-          let n = 2;
-          while (names.has(`${nm} ${n}`)) n++;
-          nm = `${nm} ${n}`;
-        }
-        names.add(nm);
-        tr.name = nm;
+        tr.name = uniqueTrackName(project, tr.name);
         project.tracks.push(tr);
       }
       if (parsed.bpm !== null && !args.keepTempo) project.bpm = parsed.bpm;

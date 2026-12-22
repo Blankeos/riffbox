@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import {
   acceptDraft,
   addTakeFromFile,
+  assertUniqueTrackName,
   createDraft,
   createSong,
   deleteDraft,
@@ -20,6 +21,7 @@ import {
   storeAudioTake,
   trackSummary,
   audioPath,
+  uniqueTrackName,
 } from "./core/project.ts";
 import { buildSampleProject } from "./core/sample.ts";
 import { renderProject } from "./core/render.ts";
@@ -39,7 +41,7 @@ interface Parsed {
 function parseArgs(argv: string[]): Parsed {
   const cmd: string[] = [];
   const flags: Record<string, string | boolean> = {};
-  const boolFlags = new Set(["json", "help", "no-open", "empty", "mute", "unmute", "solo", "unsolo", "stdin", "verbose"]);
+  const boolFlags = new Set(["json", "help", "no-open", "empty", "mute", "unmute", "solo", "unsolo", "stdin", "verbose", "keep-tempo"]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--") {
@@ -132,6 +134,9 @@ function out(flags: Record<string, string | boolean>, data: unknown, human: () =
 }
 
 function readNoteSpec(raw: any): Omit<Note, "id"> {
+  if (!raw || typeof raw !== "object") {
+    throw new Error("Each note must be an object with pitch, start, length and velocity");
+  }
   let pitch: number | null;
   if (typeof raw?.pitch === "string") pitch = parsePitch(raw.pitch);
   else pitch = parsePitch(Number(raw?.pitch ?? 60));
@@ -275,13 +280,15 @@ async function main() {
       if (!["synth", "drums", "audio"].includes(kindRaw)) cliError("--kind must be synth, drums or audio");
       const kind = kindRaw as Track["kind"];
       const project = loadProject(dir, draft);
+      const trackName = name.trim().slice(0, 80) || name;
+      assertUniqueTrackName(project, trackName);
       const instrument = strFlag(flags, "instrument");
       if (instrument && kind === "synth" && !SYNTH_PRESETS.some((p) => p.id === instrument)) {
         cliError(`Unknown synth instrument "${instrument}". Try: ${SYNTH_PRESETS.map((p) => p.id).join(", ")}`);
       }
       const track: Track = {
         id: newId("t"),
-        name,
+        name: trackName,
         kind,
         color: strFlag(flags, "color") ?? TRACK_COLORS[project.tracks.length % TRACK_COLORS.length],
         volume: numFlag(flags, "volume") ?? 1,
@@ -301,7 +308,11 @@ async function main() {
       if (!ref) cliError("Usage: riffbox track set <track> [flags]");
       const project = loadProject(dir, draft);
       const track = findTrack(project, ref);
-      if (strFlag(flags, "name") !== undefined) track.name = strFlag(flags, "name")!;
+      if (strFlag(flags, "name") !== undefined) {
+        const nextName = strFlag(flags, "name")!.trim().slice(0, 80) || track.name;
+        assertUniqueTrackName(project, nextName, track.id);
+        track.name = nextName;
+      }
       if (strFlag(flags, "instrument") !== undefined) {
         const inst = strFlag(flags, "instrument")!;
         if (track.kind === "synth" && !SYNTH_PRESETS.some((p) => p.id === inst)) cliError(`Unknown instrument "${inst}"`);
@@ -600,16 +611,8 @@ async function main() {
     }
     if (parsed.tracks.length === 0) cliError("No notes found in that MIDI file");
     const project = loadProject(dir, draft);
-    const names = new Set(project.tracks.map((t) => t.name));
     for (const tr of parsed.tracks) {
-      let nm = tr.name;
-      if (names.has(nm)) {
-        let n = 2;
-        while (names.has(`${nm} ${n}`)) n++;
-        nm = `${nm} ${n}`;
-      }
-      names.add(nm);
-      tr.name = nm;
+      tr.name = uniqueTrackName(project, tr.name);
       project.tracks.push(tr);
     }
     const tempoUsed = parsed.bpm !== null && !flags["keep-tempo"];

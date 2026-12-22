@@ -2,6 +2,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { decodeWav } from "../src/core/wav.ts";
+import { projectToMidi } from "../src/core/midi.ts";
+import { buildSampleProject } from "../src/core/sample.ts";
+import { loadProject } from "../src/core/project.ts";
 import { makeTmpDir, melodyWav, removeDir, runCli, runCliJson } from "./helpers.ts";
 
 const dirs: string[] = [];
@@ -303,6 +306,43 @@ describe("riffbox CLI", () => {
     expect(shown.tracks.at(-1).notes.map((n: any) => n.pitch)).toEqual([69, 72]);
     // The sample draft was not modified by adding a take to the main song.
     expect((await runCliJson<any>(["show", "--draft", "night", "--dir", dir])).tracks).toHaveLength(4);
+  });
+
+  test("track names stay unique and --keep-tempo works before the file argument", async () => {
+    const dir = newDir("cli-unique");
+    await runCliJson(["init", "--dir", dir, "--empty", "--name", "Unique", "--bpm", "120", "--bars", "2"]);
+
+    const added = await runCli(["track", "add", "Bass", "--dir", dir]);
+    expect(added.code).toBe(0);
+    const dupAdd = await runCli(["track", "add", "bass", "--dir", dir]);
+    expect(dupAdd.code).toBe(1);
+    expect(dupAdd.stderr).toContain('A track named "bass" already exists');
+    const dupSet = await runCli(["track", "set", "Keys", "--name", "BASS", "--dir", dir]);
+    expect(dupSet.code).toBe(1);
+    expect(dupSet.stderr).toContain("already exists");
+
+    // Re-casing a track's own name is fine.
+    const recase = await runCliJson<any>(["track", "set", "Bass", "--name", "BASS", "--dir", dir]);
+    expect(recase.name).toBe("BASS");
+
+    const midPath = join(dir, "sample.mid");
+    writeFileSync(midPath, projectToMidi({ ...buildSampleProject().main, bpm: 123 }));
+    const imported = await runCliJson<any>(["import-midi", "--keep-tempo", midPath, "--dir", dir]);
+    expect(imported.bpm).toBe(120);
+    expect(imported.tracks.length).toBe(4);
+    expect(loadProject(dir).bpm).toBe(120);
+  });
+
+  test("notes import rejects non-object entries without changing the song", async () => {
+    const dir = newDir("cli-null-note");
+    await runCliJson(["init", "--dir", dir, "--empty", "--name", "Notes", "--bpm", "120", "--bars", "2"]);
+    const badFile = join(dir, "bad.json");
+    writeFileSync(badFile, JSON.stringify([null]));
+    const res = await runCli(["notes", "import", "Keys", badFile, "--dir", dir]);
+    expect(res.code).toBe(1);
+    expect(res.stderr).toContain("Each note must be an object");
+    const shown = await runCliJson<any>(["show", "--dir", dir]);
+    expect(shown.tracks.find((t: any) => t.name === "Keys").notes).toEqual([]);
   });
 
   test("errors exit non-zero with a readable message on stderr", async () => {
