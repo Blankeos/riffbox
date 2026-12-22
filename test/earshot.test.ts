@@ -75,6 +75,14 @@ describe("earshot loudness and levels", () => {
     const r = analyzeAudio(ch, ch, SR);
     expect(r.loop.seamJump).toBeGreaterThan(0.25);
     expect(r.checks.find((c) => c.id === "loop-seam")?.status).toBe("warn");
+
+    // A seam click in the left channel alone must not be masked by a smooth right channel.
+    const leftOnly = sine(220, 1, 0.3);
+    leftOnly[leftOnly.length - 1] = leftOnly[0] + 0.55;
+    const rightSmooth = new Float32Array(SR).fill(0.2);
+    const lr = analyzeAudio(leftOnly, rightSmooth, SR);
+    expect(lr.loop.seamJump).toBeGreaterThan(0.25);
+    expect(lr.checks.find((c) => c.id === "loop-seam")?.status).toBe("warn");
   });
 
   test("WAV roundtrip analysis works on bytes and formatEarshotReport is readable", () => {
@@ -103,8 +111,9 @@ describe("earshot musical estimates and project analysis", () => {
     }
     const r = analyzeAudio(left, right, SR);
     expect(r.key).not.toBeNull();
-    expect(r.key!.tonic.replace(/\d+/, "")).toBe("C");
+    expect(r.key!.tonic).toBe("C");
     expect(r.key!.mode).toBe("major");
+    expect(r.key!.name).toBe("C major");
   });
 
   test("estimates ~120 BPM from a click train", () => {
@@ -167,6 +176,39 @@ describe("earshot musical estimates and project analysis", () => {
     expect(r.stems!.find((s) => s.name === "Muted")!.audible).toBe(false);
     expect(r.stems!.find((s) => s.name === "Muted")!.rmsDbfs).toBeNull();
     expect(r.stems!.find((s) => s.name === "Lead")!.audible).toBe(true);
+  });
+
+  test("missing clip audio shows up as a warning check and issue", () => {
+    const p: RiffProject = {
+      ...emptyProject("missing"),
+      bpm: 120,
+      bars: 1,
+      tracks: [
+        {
+          id: "aud",
+          name: "Audio",
+          kind: "audio",
+          volume: 1,
+          pan: 0,
+          notes: [],
+          clips: [{ id: "c1", audio: "gone.wav", start: 0, length: 1 }],
+        },
+        {
+          id: "lead",
+          name: "Lead",
+          kind: "synth",
+          instrument: "keys",
+          volume: 1,
+          pan: 0,
+          notes: [{ id: "n1", pitch: 60, start: 0, length: 1, velocity: 0.8 }],
+        },
+      ],
+    };
+    const r = analyzeProject(p, () => null);
+    const check = r.checks.find((c) => c.id === "render-warnings");
+    expect(check?.status).toBe("warn");
+    expect(check?.detail).toContain("audio/gone.wav is missing");
+    expect(r.issues.some((i) => i.includes("audio/gone.wav is missing"))).toBe(true);
   });
 
   test("CLI earshot --json works on a song folder", async () => {
