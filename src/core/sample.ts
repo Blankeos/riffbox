@@ -134,7 +134,7 @@ export function buildSampleProject(): { main: RiffProject; draft: { name: string
     swing: 0.12,
     master: { volume: 0.7, space: 0.24 },
     tracks,
-    notes: "Demo song — try opening the night draft in the studio.",
+    notes: "Demo song. Compare it with the night draft on the drafts board.",
   };
 
   // A softer alternate draft: no drums, slower, pad-forward, bell countermelody.

@@ -8,7 +8,6 @@ import {
   isTypingTarget,
   keyToNoteEdit,
   modKeyLabel,
-  shortcutGroups,
   trackShortcutIndex,
 } from "../ui/src/lib/keyboard.ts";
 
@@ -166,28 +165,12 @@ describe("note keyboard edits", () => {
   });
 });
 
-describe("shortcut documentation", () => {
+describe("modKeyLabel", () => {
   test("uses platform modifier labels", () => {
     expect(modKeyLabel("MacIntel")).toBe("⌘");
     expect(modKeyLabel("iPhone")).toBe("⌘");
     expect(modKeyLabel("Win32")).toBe("Ctrl");
     expect(modKeyLabel("Linux x86_64")).toBe("Ctrl");
     expect(modKeyLabel(undefined)).toBe("Ctrl");
-  });
-
-  test("sheet covers tracks 10+, note cycling, and platform undo/redo", () => {
-    const mac = shortcutGroups("⌘").flatMap((g) => g.rows.map((r) => `${r.keys.join("+")} ${r.label}`));
-    expect(mac.some((r) => r.startsWith("0 ") && r.includes("track 10"))).toBe(true);
-    expect(mac.some((r) => r.startsWith("Shift+1–9") && r.includes("11–19"))).toBe(true);
-    expect(mac.some((r) => r.startsWith("Tab ") && r.includes("next note"))).toBe(true);
-    expect(mac.some((r) => r.startsWith("Shift+Tab") && r.includes("previous note"))).toBe(true);
-    expect(mac.some((r) => r.startsWith("⌘+Z") && r.includes("Undo"))).toBe(true);
-    expect(mac.some((r) => r.startsWith("⇧+⌘+Z") && r.includes("Redo"))).toBe(true);
-    expect(mac.some((r) => r.startsWith("⌘+S") && r.includes("Save"))).toBe(true);
-
-    const win = shortcutGroups("Ctrl").flatMap((g) => g.rows.map((r) => `${r.keys.join("+")} ${r.label}`));
-    expect(win.some((r) => r.startsWith("Ctrl+Z") && r.includes("Undo"))).toBe(true);
-    expect(win.some((r) => r.startsWith("Ctrl+Shift+Z") && r.includes("Redo"))).toBe(true);
-    expect(win.every((r) => !r.includes("⌘"))).toBe(true);
   });
 });

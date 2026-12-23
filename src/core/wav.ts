@@ -86,7 +86,7 @@ export function encodeWav(
   channels: Float32Array[],
   sampleRate: number,
   bitDepth: 16 | 24 = 16,
-): Uint8Array {
+): Uint8Array<ArrayBuffer> {
   const numChannels = channels.length;
   if (numChannels === 0) throw new Error("encodeWav needs at least one channel");
   const frames = channels[0].length;

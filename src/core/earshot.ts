@@ -520,20 +520,20 @@ export function analyzeAudio(
 
   // Clipping & headroom.
   if (clipped > 0) {
-    add("clipping", "fail", "Clipping", `${clipped} sample(s) hit full scale — lower the master or a track.`);
+    add("clipping", "fail", "Clipping", `${clipped} sample(s) hit full scale. Lower the master or a track.`);
   } else if (peakDbfs > -0.1) {
-    add("peaks", "warn", "Hot peaks", `Peak is ${fmtDb(peakDbfs)}; leave 1–2 dB of headroom for codecs.`);
+    add("peaks", "warn", "Hot peaks", `Peak is ${fmtDb(peakDbfs)}; leave 1–2 dB of headroom for lossy formats.`);
   } else {
-    add("peaks", "pass", "Headroom", `Peak ${fmtDb(peakDbfs)} — clean.`);
+    add("peaks", "pass", "Headroom", `Peak ${fmtDb(peakDbfs)}.`);
   }
 
   // Loudness.
   if (lufs === null) {
     add("loudness", "warn", "Loudness", "Too short or quiet to measure LUFS reliably.");
   } else if (lufs < targetLufs - 6) {
-    add("loudness", "warn", "Loudness", `Integrated ${lufs.toFixed(1)} LUFS — ${(targetLufs - lufs).toFixed(1)} LU under your ${targetLufs} LUFS target.`);
+    add("loudness", "warn", "Loudness", `Integrated ${lufs.toFixed(1)} LUFS, ${(targetLufs - lufs).toFixed(1)} LU under the ${targetLufs} LUFS target.`);
   } else if (lufs > targetLufs + 3) {
-    add("loudness", "warn", "Loudness", `Integrated ${lufs.toFixed(1)} LUFS — hotter than the ${targetLufs} LUFS target; check dynamics.`);
+    add("loudness", "warn", "Loudness", `Integrated ${lufs.toFixed(1)} LUFS, louder than the ${targetLufs} LUFS target.`);
   } else {
     add("loudness", "pass", "Loudness", `${lufs.toFixed(1)} LUFS (target ${targetLufs}).`);
   }
@@ -542,32 +542,32 @@ export function analyzeAudio(
   if (rms < 1e-4) {
     add("dynamics", "warn", "Dynamics", "The mix is nearly silent.");
   } else if (crestDb < 5) {
-    add("dynamics", "warn", "Dynamics", `Crest factor ${crestDb.toFixed(1)} dB — quite squashed; try a little more contrast or less limiting.`);
+    add("dynamics", "warn", "Dynamics", `Crest factor ${crestDb.toFixed(1)} dB. The mix is squashed; vary the levels more.`);
   } else if (crestDb > 26) {
-    add("dynamics", "warn", "Dynamics", `Crest factor ${crestDb.toFixed(1)} dB — very spiky; check isolated clicks or quiet mix.`);
+    add("dynamics", "warn", "Dynamics", `Crest factor ${crestDb.toFixed(1)} dB. Look for clicks, or a mix that is quiet apart from its peaks.`);
   } else {
     add("dynamics", "pass", "Dynamics", `Crest factor ${crestDb.toFixed(1)} dB.`);
   }
 
   // DC.
   if (Math.abs(dcL) > 0.005 || Math.abs(dcR) > 0.005) {
-    add("dc", "warn", "DC offset", `L ${dcL.toFixed(3)} / R ${dcR.toFixed(3)} — high-pass or check a voice/take.`);
+    add("dc", "warn", "DC offset", `L ${dcL.toFixed(3)} / R ${dcR.toFixed(3)} . Check recorded takes.`);
   } else {
-    add("dc", "pass", "DC offset", "Clean.");
+    add("dc", "pass", "DC offset", "None.");
   }
 
   // Stereo.
   if (Math.abs(balanceDb) > 3) {
-    add("stereo-balance", "warn", "Stereo balance", `Leaning ${balanceDb > 0 ? "left" : "right"} by ${Math.abs(balanceDb).toFixed(1)} dB — check panning.`);
+    add("stereo-balance", "warn", "Stereo balance", `Leaning ${balanceDb > 0 ? "left" : "right"} by ${Math.abs(balanceDb).toFixed(1)} dB. Check panning.`);
   } else {
     add("stereo-balance", "pass", "Stereo balance", `Centered within ${Math.abs(balanceDb).toFixed(1)} dB.`);
   }
   if (correlation < -0.15) {
-    add("phase", "warn", "Phase", `L/R correlation ${correlation.toFixed(2)} — sounds phasey or may cancel in mono.`);
+    add("phase", "warn", "Phase", `L/R correlation ${correlation.toFixed(2)} ; parts may cancel out in mono.`);
   } else if (correlation > 0.98 && channels > 1) {
-    add("width", "pass", "Width", "Nearly mono — intentional for some game cues; check if wider was wanted.");
+    add("width", "pass", "Width", "Nearly mono.");
   } else {
-    add("phase", "pass", "Phase", `L/R correlation ${correlation.toFixed(2)} — mono compatible.`);
+    add("phase", "pass", "Phase", `L/R correlation ${correlation.toFixed(2)} ; safe in mono.`);
   }
 
   // Spectral balance (rough, song-dependent heuristics).
@@ -576,21 +576,21 @@ export function analyzeAudio(
   const lowMidPct = band("lowmid");
   const highPct = band("presence") + band("brilliance") + band("air");
   if (bassPct > 65) {
-    add("spectrum-bass", "warn", "Low end", `${bassPct.toFixed(0)}% of energy is below 150 Hz — might be boomy on small speakers.`);
+    add("spectrum-bass", "warn", "Low end", `${bassPct.toFixed(0)}% of energy is below 150 Hz; it may sound boomy.`);
   } else if (bassPct < 8) {
-    add("spectrum-bass", "warn", "Low end", `Only ${bassPct.toFixed(0)}% below 150 Hz — mix may feel thin.`);
+    add("spectrum-bass", "warn", "Low end", `Only ${bassPct.toFixed(0)}% below 150 Hz; it may sound thin.`);
   } else {
     add("spectrum-bass", "pass", "Low end", `${bassPct.toFixed(0)}% below 150 Hz.`);
   }
   if (lowMidPct > 35) {
-    add("spectrum-mud", "warn", "Low-mids", `${lowMidPct.toFixed(0)}% in 150–400 Hz — can sound boxy/muddy; carve some room.`);
+    add("spectrum-mud", "warn", "Low-mids", `${lowMidPct.toFixed(0)}% in 150–400 Hz; it may sound muddy.`);
   } else {
-    add("spectrum-mud", "pass", "Low-mids", `${lowMidPct.toFixed(0)}% in 150–400 Hz — no mud build-up.`);
+    add("spectrum-mud", "pass", "Low-mids", `${lowMidPct.toFixed(0)}% in 150–400 Hz.`);
   }
   if (highPct > 38) {
-    add("spectrum-bright", "warn", "Top end", `${highPct.toFixed(0)}% above 3 kHz — may be harsh/bright; tame cymbals or air.`);
+    add("spectrum-bright", "warn", "Top end", `${highPct.toFixed(0)}% above 3 kHz; it may sound harsh.`);
   } else if (highPct < 1.5) {
-    add("spectrum-bright", "warn", "Top end", `Only ${highPct.toFixed(1)}% above 3 kHz — could sound dull/dark.`);
+    add("spectrum-bright", "warn", "Top end", `Only ${highPct.toFixed(1)}% above 3 kHz; it may sound dull.`);
   } else {
     add("spectrum-bright", "pass", "Top end", `${highPct.toFixed(0)}% above 3 kHz.`);
   }
@@ -623,17 +623,17 @@ export function analyzeAudio(
       "loop-seam",
       "info",
       "Loop seam",
-      `One edge is nearly silent (start ${fmtDb(toDb(edgeStartRms))}, end ${fmtDb(toDb(edgeEndRms))}) — fine for one-shots; give it a tail/loop fade if it should loop seamlessly.`,
+      `One edge is nearly silent (start ${fmtDb(toDb(edgeStartRms))}, end ${fmtDb(toDb(edgeEndRms))}), so a loop will have a gap.`,
     );
-  } else if (Math.abs(seamDeltaDb) > 8 || seamJump > 0.25) {
+  } else if (seamJump > 0.25) {
     add(
       "loop-seam",
       "warn",
       "Loop seam",
-      `Start/end energy differs ${Math.abs(seamDeltaDb).toFixed(1)} dB and the wrap jump is ${seamJump.toFixed(2)} — a looped cue may click; fade or match the edges.`,
+      `The signal jumps by ${seamJump.toFixed(2)} where the loop wraps, which may click. Fade or match the edges.`,
     );
   } else {
-    add("loop-seam", "pass", "Loop seam", "Edges are close enough to loop cleanly.");
+    add("loop-seam", "pass", "Loop seam", `Level changes ${Math.abs(seamDeltaDb).toFixed(1)} dB across the loop point.`);
   }
 
   const issues = checks.filter((c) => c.status === "warn" || c.status === "fail").map((c) => `${c.title}: ${c.detail}`);
@@ -727,7 +727,7 @@ export function analyzeProject(
         id: "tempo",
         status: "info",
         title: "Tempo",
-        detail: `Estimated ~${report.tempo.bpm} BPM vs project ${project.bpm} BPM — the estimator likely latched onto a subdivision or syncopation.`,
+        detail: `Estimated ~${report.tempo.bpm} BPM, but the song is ${project.bpm} BPM. The estimate probably followed a subdivision.`,
       });
     } else {
       report.checks.push({

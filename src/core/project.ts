@@ -257,7 +257,7 @@ export function assertUniqueTrackName(project: RiffProject, desired: string, exc
   const name = desired.trim().toLowerCase();
   if (!name) return;
   if (project.tracks.some((t) => t.id !== exceptId && t.name.toLowerCase() === name)) {
-    throw new Error(`A track named "${desired.trim()}" already exists — pick a different name.`);
+    throw new Error(`A track named "${desired.trim()}" already exists. Pick another name.`);
   }
 }
 
@@ -266,7 +266,7 @@ export function findTrack(project: RiffProject, ref: string): Track {
   if (exact) return exact;
   const byName = project.tracks.filter((t) => t.name.toLowerCase() === ref.toLowerCase());
   if (byName.length === 1) return byName[0];
-  if (byName.length > 1) throw new Error(`More than one track is named "${ref}" — use its id.`);
+  if (byName.length > 1) throw new Error(`More than one track is named "${ref}". Use its id.`);
   throw new Error(`No track "${ref}". Tracks: ${project.tracks.map((t) => `${t.id} (${t.name})`).join(", ") || "none"}`);
 }
 
@@ -326,7 +326,7 @@ export function addTake(
   if (rawMono.length / 44100 < 0.1) throw new Error("That recording is too short.");
   const mono = trimSilence(rawMono, 44100);
   const durationSec = mono.length / 44100;
-  if (durationSec < 0.08) throw new Error("That recording is too quiet — try humming a little louder.");
+  if (durationSec < 0.08) throw new Error("That recording is too quiet. Hum a little louder.");
   // Store the trimmed mono take so audio clips line up with the detected notes.
   const file = storeAudioTake(dir, encodeWav([mono], 44100), opts.name ?? "take");
   const { notes } = notesFromAudio(mono, 44100, {
@@ -335,12 +335,12 @@ export function addTake(
   });
   const base = (opts.name ?? "Voice").trim().slice(0, 60) || "Voice";
   const clipBeats = Math.max(0.25, durationSec * (project.bpm / 60));
-  const colorA = TRACK_COLORS[project.tracks.length % TRACK_COLORS.length];
+  const color = (offset: number) => TRACK_COLORS[(project.tracks.length + offset) % TRACK_COLORS.length];
   const audioTrack: Track = {
     id: newId("t"),
     name: uniqueTrackName(project.tracks, `${base} take`),
     kind: "audio",
-    color: "#82C9F2",
+    color: color(0),
     volume: 1,
     pan: 0,
     notes: [],
@@ -351,7 +351,7 @@ export function addTake(
     name: uniqueTrackName([...project.tracks, audioTrack], `${base} melody`),
     kind: "synth",
     instrument: "keys",
-    color: colorA,
+    color: color(1),
     volume: 0.9,
     pan: 0,
     notes,
