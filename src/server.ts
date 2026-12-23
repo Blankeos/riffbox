@@ -1,15 +1,10 @@
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import {
   acceptDraft,
   addTake,
+  audioLoader,
+  audioPath,
   createDraft,
   deleteDraft,
   draftPath,
@@ -17,17 +12,18 @@ import {
   listDrafts,
   loadProject,
   normalizeProject,
+  RENDERS_DIR,
   saveProject,
   songDir,
   songPath,
-  audioPath,
 } from "./core/project.ts";
-import { renderProject } from "./core/render.ts";
-import { encodeWav } from "./core/wav.ts";
-import { projectToMidi } from "./core/midi.ts";
 import { analyzeProject } from "./core/earshot.ts";
+import { parseRenderModes, renderFiles } from "./core/export.ts";
 import { DRUM_KITS, SYNTH_PRESETS } from "./core/instruments.ts";
-import { DRUM_VOICES, type RiffProject } from "./core/types.ts";
+import { renderProject } from "./core/render.ts";
+import { countNotes, DRUM_VOICES, type ProjectInfo, type RiffProject } from "./core/types.ts";
+import { encodeWav } from "./core/wav.ts";
+import { createSongWatcher, fileRev, summariseChange } from "./songWatcher.ts";
 
 export interface ServerOptions {
   dir?: string;
@@ -35,112 +31,102 @@ export interface ServerOptions {
   projectsDir?: string;
   port?: number;
   hostname?: string;
-  quiet?: boolean;
 }
 
-export interface ProjectInfo {
-  dir: string;
-  name: string;
-  title: string;
-  bpm: number;
-  bars: number;
-  tracks: number;
-  notes: number;
-  mtimeMs: number;
+const MAX_TAKE_BYTES = 60 * 1024 * 1024;
+const PLAYBACK_RATE = 32000;
+const UI_DIST = resolve(import.meta.dir, "..", "ui", "dist");
+
+const UI_MISSING = `<!doctype html><meta charset=utf-8><title>riffbox</title>
+<body style="font:16px system-ui;padding:2rem"><h1>The studio UI isn't built yet</h1>
+<p>Run <code>bun run build:ui</code> in the riffbox repo, then refresh.</p></body>`;
+
+/** An error with an HTTP status. Plain `Error`s thrown by core/ are the caller's fault (400). */
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
 }
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".ico": "image/x-icon",
-  ".webmanifest": "application/manifest+json",
-  ".woff2": "font/woff2",
-  ".map": "application/json",
-  ".txt": "text/plain; charset=utf-8",
+  ".wav": "audio/wav",
+  ".mid": "audio/midi",
 };
 
-function uiDistDir(): string {
-  return resolve(import.meta.dir, "..", "ui", "dist");
+const json = (data: unknown, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+  });
+
+const notFound = () => new Response("Not found", { status: 404 });
+
+function errorResponse(err: unknown): Response {
+  if (err instanceof HttpError) return json({ error: err.message }, err.status);
+  if (err instanceof URIError) return json({ error: "Invalid request path" }, 400);
+  const message = err instanceof Error ? err.message : String(err);
+  const expected = err instanceof Error && err.constructor === Error && !("code" in err);
+  return json({ error: message }, expected ? 400 : 500);
 }
 
-function slugify(name: string): string {
-  return (
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 40) || "song"
-  );
-}
-
-function loadAudioFrom(dir: string, name: string): Uint8Array | null {
+async function readBody(req: Request): Promise<any> {
   try {
-    const p = audioPath(dir, name);
-    if (!existsSync(p)) return null;
-    return new Uint8Array(readFileSync(p));
+    return await req.json();
+  } catch {
+    throw new HttpError(400, "Invalid JSON body");
+  }
+}
+
+/** `main`, empty and missing all mean song.json. */
+function draftName(value: unknown): string | null {
+  return typeof value === "string" && value && value !== "main" ? value : null;
+}
+
+/** Serve `rel` from `root`, refusing anything that resolves outside it. */
+function fileResponse(root: string, rel: string, cacheControl = "no-cache"): Response {
+  const file = resolve(root, rel);
+  if (rel.includes("\0") || !file.startsWith(root + sep) || !existsSync(file) || !statSync(file).isFile()) {
+    return notFound();
+  }
+  return new Response(Bun.file(file), {
+    headers: { "Content-Type": MIME[extname(file)] ?? "application/octet-stream", "Cache-Control": cacheControl },
+  });
+}
+
+function uiResponse(path: string): Response {
+  if (!existsSync(join(UI_DIST, "index.html"))) {
+    return new Response(UI_MISSING, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } });
+  }
+  const rel = path.replace(/^\/+/, "");
+  // Client paths have no extension and all load the app.
+  return extname(rel) ? fileResponse(UI_DIST, rel, "public, max-age=3600") : fileResponse(UI_DIST, "index.html");
+}
+
+function projectInfo(folder: string): ProjectInfo | null {
+  try {
+    const project = loadProject(folder);
+    return {
+      dir: resolve(folder),
+      name: basename(folder),
+      title: project.name,
+      bpm: project.bpm,
+      bars: project.bars,
+      tracks: project.tracks.length,
+      notes: countNotes(project),
+      mtimeMs: statSync(songPath(folder)).mtimeMs,
+    };
   } catch {
     return null;
   }
-}
-
-function renderToWav(dir: string, project: RiffProject, sampleRate: number): Uint8Array {
-  const audio = renderProject(project, {
-    sampleRate,
-    loadAudio: (name) => loadAudioFrom(dir, name),
-  });
-  return encodeWav([audio.left, audio.right], audio.sampleRate);
-}
-
-
-export interface ActivityEvent {
-  id: string;
-  time: number;
-  kind: "song" | "draft" | "audio" | "render" | "system";
-  text: string;
-  source: "studio" | "disk";
-  draft: string | null;
-}
-
-function summariseChange(prev: RiffProject | null, next: RiffProject | null): string {
-  if (!prev && next) return "created";
-  if (prev && !next) return "removed";
-  if (!prev || !next) return "changed";
-  const parts: string[] = [];
-  if (prev.name !== next.name) parts.push(`title → "${next.name}"`);
-  if (prev.bpm !== next.bpm) parts.push(`tempo ${prev.bpm} → ${next.bpm} BPM`);
-  if (prev.bars !== next.bars) parts.push(`bars ${prev.bars} → ${next.bars}`);
-  if ((prev.key ?? "") !== (next.key ?? "")) parts.push(`key → ${next.key ?? "—"}`);
-  const prevTracks = new Map(prev.tracks.map((t) => [t.id, t]));
-  const nextTracks = new Map(next.tracks.map((t) => [t.id, t]));
-  for (const t of next.tracks) {
-    const p = prevTracks.get(t.id);
-    if (!p) {
-      parts.push(`+ ${t.kind} "${t.name}"`);
-      continue;
-    }
-    if (p.name !== t.name) parts.push(`renamed "${p.name}" → "${t.name}"`);
-    const dn = t.notes.length - p.notes.length;
-    if (dn !== 0) parts.push(`${dn > 0 ? "+" : ""}${dn} note${Math.abs(dn) === 1 ? "" : "s"} on ${t.name}`);
-    else if (JSON.stringify(p.notes) !== JSON.stringify(t.notes)) parts.push(`edited notes on ${t.name}`);
-    if (p.instrument !== t.instrument) parts.push(`${t.name} → ${t.instrument}`);
-    else if (p.volume !== t.volume || p.pan !== t.pan) parts.push(`${t.name} level/pan`);
-    if (Boolean(p.mute) !== Boolean(t.mute)) parts.push(`${t.mute ? "muted" : "unmuted"} ${t.name}`);
-    if (Boolean(p.solo) !== Boolean(t.solo)) parts.push(`${t.solo ? "solo" : "unsolo"} ${t.name}`);
-  }
-  for (const t of prev.tracks) {
-    if (!nextTracks.has(t.id)) parts.push(`− track "${t.name}"`);
-  }
-  if (prev.master.volume !== next.master.volume || (prev.master.space ?? 0) !== (next.master.space ?? 0)) {
-    parts.push("master tweak");
-  }
-  if ((prev.notes ?? "") !== (next.notes ?? "")) parts.push("song notes");
-  return parts.slice(0, 4).join(", ") || "saved";
 }
 
 export function startServer(opts: ServerOptions = {}) {
@@ -150,644 +136,290 @@ export function startServer(opts: ServerOptions = {}) {
   }
   ensureSongDir(dir);
   const projectsRoot = resolve(opts.projectsDir ?? process.env.RIFFBOX_PROJECTS_DIR ?? dirname(dir));
+  const hostname = opts.hostname ?? "127.0.0.1";
 
-  const projectInfo = (folder: string): ProjectInfo | null => {
-    const p = join(folder, "song.json");
-    if (!existsSync(p)) return null;
-    try {
-      const project = loadProject(folder);
-      const stat = statSync(p);
-      return {
-        dir: resolve(folder),
-        name: basename(folder),
-        title: project.name,
-        bpm: project.bpm,
-        bars: project.bars,
-        tracks: project.tracks.length,
-        notes: project.tracks.reduce((sum, t) => sum + t.notes.length, 0),
-        mtimeMs: stat.mtimeMs,
-      };
-    } catch {
-      return null;
+  const clients = new Set<ReadableStreamDefaultController<Uint8Array>>();
+  const encoder = new TextEncoder();
+  const send = (chunk: string) => {
+    const bytes = encoder.encode(chunk);
+    for (const client of clients) {
+      try {
+        client.enqueue(bytes);
+      } catch {
+        clients.delete(client);
+      }
     }
+  };
+  const broadcast = (event: unknown) => send(`data: ${JSON.stringify(event)}\n\n`);
+  const heartbeat = setInterval(() => send(": ping\n\n"), 15000);
+  const watcher = createSongWatcher(dir, broadcast);
+
+  // The studio has no login, so only pages it served (or the local dev server) may use it.
+  // Checking Host stops DNS rebinding; checking Origin stops other sites from posting to it.
+  const allowedHosts = new Set(["localhost", "127.0.0.1", "[::1]", hostname]);
+  const hostOf = (value: string) => {
+    try {
+      return new URL(value).hostname;
+    } catch {
+      return "";
+    }
+  };
+  const isLocal = (req: Request) => {
+    const origin = req.headers.get("origin");
+    return (
+      allowedHosts.has(hostOf(`http://${req.headers.get("host")}`)) &&
+      (origin === null || allowedHosts.has(hostOf(origin)))
+    );
   };
 
   const listProjects = (): ProjectInfo[] => {
-    const found = new Map<string, ProjectInfo>();
-    const add = (folder: string) => {
-      const info = projectInfo(folder);
-      if (info) found.set(info.dir, info);
-    };
-    add(dir);
+    const folders = new Set([dir]);
     try {
       for (const entry of readdirSync(projectsRoot, { withFileTypes: true })) {
-        if (entry.isDirectory()) add(join(projectsRoot, entry.name));
+        if (entry.isDirectory()) folders.add(join(projectsRoot, entry.name));
       }
     } catch {
-      /* projects root may not be readable; the current project still shows */
+      /* The projects folder may be unreadable; the open project still shows. */
     }
-    return [...found.values()].sort((a, b) => {
-      if (a.dir === resolve(dir)) return -1;
-      if (b.dir === resolve(dir)) return 1;
-      return b.mtimeMs - a.mtimeMs;
-    });
+    return [...folders]
+      .map(projectInfo)
+      .filter((info) => info !== null)
+      .sort((a, b) => Number(b.dir === dir) - Number(a.dir === dir) || b.mtimeMs - a.mtimeMs);
   };
 
-  const basePort = opts.port ?? 4173;
-  const hostname = opts.hostname ?? "127.0.0.1";
-  const clients = new Set<ReadableStreamDefaultController<Uint8Array>>();
-  const encoder = new TextEncoder();
-  const activity: ActivityEvent[] = [];
-  let activitySeq = 0;
+  const pathFor = (draft: string | null) => (draft ? draftPath(dir, draft) : songPath(dir));
 
-  const pushActivity = (
-    kind: ActivityEvent["kind"],
-    text: string,
-    source: ActivityEvent["source"] = "studio",
-    draftName: string | null = null,
-  ) => {
-    const now = Date.now();
-    const last = activity[0];
-    if (
-      last &&
-      source === "studio" &&
-      last.source === "studio" &&
-      last.kind === kind &&
-      last.draft === draftName &&
-      now - last.time < 3200
-    ) {
-      last.text = text;
-      last.time = now;
-      broadcast({ type: "activity", event: { ...last } });
-      return;
-    }
-    const ev: ActivityEvent = {
-      id: `a-${++activitySeq}-${now.toString(36)}`,
-      time: now,
-      kind,
-      text,
-      source,
-      draft: draftName,
-    };
-    activity.unshift(ev);
-    if (activity.length > 80) activity.length = 80;
-    broadcast({ type: "activity", event: { ...ev } });
-  };
-
-  const readSnap = (draftName: string | null): RiffProject | null => {
+  const tryLoad = (draft: string | null) => {
     try {
-      return loadProject(dir, draftName);
+      return loadProject(dir, draft);
     } catch {
       return null;
     }
   };
 
-  const snapshotAll = (): Map<string, RiffProject | null> => {
-    const map = new Map<string, RiffProject | null>();
-    map.set("__main__", readSnap(null));
-    const ddir = join(dir, "drafts");
-    if (existsSync(ddir)) {
-      for (const f of readdirSync(ddir)) {
-        if (!f.endsWith(".json")) continue;
-        const name = f.replace(/\.json$/, "");
-        map.set(name, readSnap(name));
-      }
-    }
-    return map;
-  };
-
-  const audioFileList = (): string[] => {
-    const adir = join(dir, "audio");
-    if (!existsSync(adir)) return [];
-    return readdirSync(adir).filter((f) => f.endsWith(".wav")).sort();
-  };
-
-  const broadcast = (event: unknown) => {
-    const payload = encoder.encode(`data: ${JSON.stringify(event)}\n\n`);
-    for (const client of clients) {
-      try {
-        client.enqueue(payload);
-      } catch {
-        clients.delete(client);
-      }
-    }
-  };
-
-  // Watch project files with a cheap signature poll.
-  const signature = () => {
-    const parts: string[] = [];
-    const add = (p: string) => {
-      try {
-        const s = statSync(p);
-        parts.push(`${p}:${s.mtimeMs}:${s.size}`);
-      } catch {
-        /* missing */
-      }
-    };
-    add(songPath(dir));
-    const drafts = join(dir, "drafts");
-    if (existsSync(drafts)) {
-      for (const f of readdirSync(drafts).sort()) if (f.endsWith(".json")) add(join(drafts, f));
-    }
-    const audio = join(dir, "audio");
-    if (existsSync(audio)) {
-      for (const f of readdirSync(audio).sort()) add(join(audio, f));
-    }
-    return parts.join("|");
-  };
-  let lastSignature = signature();
-  let lastSelfWrite = 0;
-  let lastSnaps = snapshotAll();
-  let lastAudioFiles = audioFileList();
-  const heartbeat = setInterval(() => {
-    for (const client of clients) {
-      try {
-        client.enqueue(encoder.encode(": ping\n\n"));
-      } catch {
-        clients.delete(client);
-      }
-    }
-  }, 15000);
-  const watcher = setInterval(() => {
-    const sig = signature();
-    if (sig !== lastSignature) {
-      lastSignature = sig;
-      const isSelf = Date.now() - lastSelfWrite <= 800;
-      const snaps = snapshotAll();
-      const audioFiles = audioFileList();
-      if (!isSelf) {
-        // Describe what changed on disk so the activity log reads like agent actions.
-        const prevMain = lastSnaps.get("__main__") ?? null;
-        const nextMain = snaps.get("__main__") ?? null;
-        if (JSON.stringify(prevMain) !== JSON.stringify(nextMain)) {
-          pushActivity(
-            "song",
-            nextMain
-              ? prevMain
-                ? `Agent updated song: ${summariseChange(prevMain, nextMain)}`
-                : "Song created"
-              : "Song removed",
-            "disk",
-            null,
-          );
-        }
-        for (const [name, next] of snaps) {
-          if (name === "__main__") continue;
-          const prev = lastSnaps.get(name) ?? null;
-          if (JSON.stringify(prev) === JSON.stringify(next)) continue;
-          pushActivity(
-            "draft",
-            !prev
-              ? `New draft "${name}" appeared`
-              : next
-                ? `Draft "${name}": ${summariseChange(prev, next)}`
-                : `Draft "${name}" removed`,
-            "disk",
-            name,
-          );
-        }
-        for (const name of lastSnaps.keys()) {
-          if (name === "__main__") continue;
-          if (!snaps.has(name)) pushActivity("draft", `Draft "${name}" removed`, "disk", name);
-        }
-        const addedAudio = audioFiles.filter((f) => !lastAudioFiles.includes(f));
-        for (const f of addedAudio) pushActivity("audio", `Audio take added: ${f}`, "disk", null);
-        broadcast({ type: "change", at: Date.now() });
-      } else {
-        broadcast({ type: "change", self: true, at: Date.now() });
-      }
-      lastSnaps = snaps;
-      lastAudioFiles = audioFiles;
-    }
-  }, 420);
-
-  const json = (data: unknown, status = 200) =>
-    new Response(JSON.stringify(data), {
-      status,
-      headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-    });
-
-  const errorResponse = (err: unknown) => {
-    if (err instanceof URIError) return json({ error: "Invalid request path" }, 400);
-    const message = err instanceof Error ? err.message : String(err);
-    const status =
-      /does not exist|No song\.json|No track|Unknown .*instrument|already exists|Invalid|must be|Expected|not a WAV|too short|too quiet|too large|requires|Draft name/i.test(
-        message,
-      )
-        ? 400
-        : 500;
-    return json({ error: message }, status);
-  };
-
-  const readBody = async (req: Request): Promise<any> => {
-    try {
-      return await req.json();
-    } catch {
-      throw new Error("Invalid JSON body");
-    }
-  };
-
-  const stateFor = (draft?: string | null) => {
+  const stateFor = (draft: string | null) => {
     const main = loadProject(dir);
-    let draftName: string | null = null;
-    let project = main;
-    if (draft && draft !== "main") {
-      draftName = draft;
-      project = loadProject(dir, draft);
-    }
     return {
       songDir: dir,
-      draft: draftName,
-      project,
+      draft,
+      project: draft ? loadProject(dir, draft) : main,
+      rev: fileRev(pathFor(draft)),
       main,
       drafts: listDrafts(dir),
-      activity: activity.slice(0, 40),
+      activity: watcher.events().slice(0, 40),
       instruments: {
-        synth: SYNTH_PRESETS.map((p) => ({
-          id: p.id,
-          name: p.name,
-          blurb: p.blurb,
-          wave: p.wave,
-        })),
+        synth: SYNTH_PRESETS.map(({ id, name, blurb, wave }) => ({ id, name, blurb, wave })),
         drums: DRUM_KITS,
         drumVoices: DRUM_VOICES,
       },
     };
   };
 
+  /**
+   * Save the studio's copy. `?base=<rev>` is the version it was editing: if the file has changed
+   * since, answer 409 instead of overwriting someone else's edit.
+   */
+  const save = async (req: Request, url: URL, draft: string | null) => {
+    const path = pathFor(draft);
+    const project = normalizeProject(await readBody(req));
+    const base = url.searchParams.get("base");
+    if (base !== null && base !== fileRev(path)) {
+      watcher.check();
+      throw new HttpError(409, `${draft ? `Draft "${draft}"` : "song.json"} changed on disk`);
+    }
+    const change = watcher.own(() => {
+      const before = tryLoad(draft);
+      saveProject(dir, project, draft);
+      return summariseChange(before, project);
+    });
+    watcher.log(draft ? "draft" : "song", draft ? `Edited draft "${draft}": ${change}` : `Edited song: ${change}`, draft);
+    return json({ ok: true, project, rev: fileRev(path), savedAt: Date.now() });
+  };
+
+  const openProject = async (req: Request) => {
+    const body = await readBody(req);
+    if (typeof body?.dir !== "string" || !body.dir.trim()) throw new HttpError(400, "Project folder is required");
+    const target = resolve(projectsRoot, body.dir);
+    if (target !== dir && dirname(target) !== projectsRoot) {
+      throw new HttpError(400, "Project must be a folder inside the projects folder");
+    }
+    if (!existsSync(songPath(target))) throw new HttpError(400, "No song.json in that project folder");
+    if (target !== dir) {
+      // Load it before switching: a broken song.json must not strand the server on it.
+      try {
+        loadProject(target);
+      } catch (err) {
+        throw new HttpError(400, `Invalid project: ${(err as Error).message}`);
+      }
+      dir = target;
+      ensureSongDir(dir);
+      watcher.switchTo(dir);
+      watcher.log("system", `Opened project "${basename(dir)}"`);
+      broadcast({ type: "project", songDir: dir });
+    }
+    return json(stateFor(null));
+  };
+
+  const events = () => {
+    let client: ReadableStreamDefaultController<Uint8Array>;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        client = controller;
+        clients.add(client);
+        client.enqueue(encoder.encode(": connected\n\n"));
+      },
+      cancel() {
+        clients.delete(client);
+      },
+    });
+    return new Response(stream, {
+      headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" },
+    });
+  };
+
+  const board = () => {
+    const drafts = listDrafts(dir).map((info) => ({ ...info, project: loadProject(dir, info.name) }));
+    return json({ songDir: dir, main: loadProject(dir), mainMtimeMs: statSync(songPath(dir)).mtimeMs, drafts });
+  };
+
+  const newDraft = async (req: Request, url: URL) => {
+    const body = await readBody(req);
+    if (typeof body?.name !== "string" || !body.name.trim()) throw new HttpError(400, "Draft name is required");
+    if (body.from !== undefined && body.from !== null && typeof body.from !== "string") {
+      throw new HttpError(400, "Draft source must be a draft name or main");
+    }
+    const name = body.name.trim();
+    const from = draftName(body.from);
+    watcher.own(() => createDraft(dir, name, from));
+    watcher.log("draft", `Created draft "${name}" from ${from ? `"${from}"` : "the song"}`, name);
+    return json(stateFor(draftName(url.searchParams.get("draft"))));
+  };
+
+  const takeFrom = async (req: Request, url: URL) => {
+    if (!/wav|octet-stream/.test(req.headers.get("content-type") ?? "")) {
+      throw new HttpError(400, "Upload raw WAV with Content-Type: audio/wav");
+    }
+    const bytes = new Uint8Array(await req.arrayBuffer());
+    if (bytes.byteLength > MAX_TAKE_BYTES) throw new HttpError(413, "Recording is too large (max 60 MB)");
+    const draft = draftName(url.searchParams.get("draft"));
+    const name = url.searchParams.get("name") ?? "Voice";
+    const quantize = Number(url.searchParams.get("quantize") ?? 0.25);
+    const take = watcher.own(() =>
+      addTake(dir, bytes, { draft, name, quantize: Number.isFinite(quantize) ? Math.max(0, quantize) : 0.25 }),
+    );
+    const count = take.notes.length;
+    watcher.log("audio", `Added take "${name}": ${count} note${count === 1 ? "" : "s"} detected`, draft);
+    return json({ ok: true, ...take, rev: fileRev(pathFor(draft)) });
+  };
+
+  const playback = async (req: Request) => {
+    const project = normalizeProject(await readBody(req));
+    const audio = renderProject(project, { sampleRate: PLAYBACK_RATE, loadAudio: audioLoader(dir) });
+    return new Response(encodeWav([audio.left, audio.right], audio.sampleRate), {
+      headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" },
+    });
+  };
+
+  /** The project in the body, or the named draft (or song) from disk. */
+  const projectFromBody = (body: any): { project: RiffProject; draft: string | null } => {
+    const draft = draftName(body?.draft);
+    return { draft, project: body?.project ? normalizeProject(body.project) : loadProject(dir, draft) };
+  };
+
+  const render = async (req: Request) => {
+    const body = await readBody(req);
+    const { project, draft } = projectFromBody(body);
+    const modes = parseRenderModes(Array.isArray(body?.modes) && body.modes.length ? body.modes : ["mix"]);
+    const result = renderFiles(dir, project, modes, { sampleRate: body?.sampleRate });
+    const files = result.files.map((f) => ({
+      ...f,
+      url: `/api/renders/${f.name.split("/").map(encodeURIComponent).join("/")}`,
+    }));
+    watcher.log("render", `Rendered ${files.map((f) => f.name).join(", ")}`, draft);
+    return json({ ok: true, files, ...(result.warnings.length ? { warnings: result.warnings } : {}) });
+  };
+
+  const earshot = async (req: Request) => {
+    const body = await readBody(req);
+    const { project, draft } = projectFromBody(body);
+    return json(
+      analyzeProject(project, audioLoader(dir), {
+        targetLufs: typeof body?.targetLufs === "number" ? body.targetLufs : -14,
+        label: draft ? `draft "${draft}"` : project.name,
+      }),
+    );
+  };
+
+  const handleApi = async (req: Request, url: URL): Promise<Response> => {
+    const path = url.pathname.slice("/api".length);
+    switch (`${req.method} ${path}`) {
+      case "GET /health":
+        return json({ ok: true, name: "riffbox", dir });
+      case "GET /activity":
+        return json({ activity: watcher.events() });
+      case "GET /state":
+        return json(stateFor(draftName(url.searchParams.get("draft"))));
+      case "GET /projects":
+        return json({ root: projectsRoot, current: dir, projects: listProjects() });
+      case "GET /board":
+        return board();
+      case "GET /events":
+        return events();
+      case "POST /project":
+        return openProject(req);
+      case "PUT /song":
+        return save(req, url, null);
+      case "POST /draft":
+        return newDraft(req, url);
+      case "POST /take":
+        return takeFrom(req, url);
+      case "POST /playback":
+        return playback(req);
+      case "POST /render":
+        return render(req);
+      case "POST /earshot":
+        return earshot(req);
+    }
+
+    const [, group, rest] = path.match(/^\/(draft|audio|renders)\/(.+)$/) ?? [];
+    if (group === "audio" && req.method === "GET") return fileResponse(dir, audioPath(dir, decodeURIComponent(rest)));
+    if (group === "renders" && req.method === "GET") return fileResponse(join(dir, RENDERS_DIR), decodeURIComponent(rest));
+    if (group === "draft" && req.method === "PUT") return save(req, url, decodeURIComponent(rest));
+    if (group === "draft" && req.method === "DELETE") {
+      const name = decodeURIComponent(rest);
+      watcher.own(() => deleteDraft(dir, name));
+      watcher.log("draft", `Deleted draft "${name}"`);
+      return json({ ok: true, drafts: listDrafts(dir) });
+    }
+    if (group === "draft" && req.method === "POST" && rest.endsWith("/accept")) {
+      const name = decodeURIComponent(rest.slice(0, -"/accept".length));
+      const project = watcher.own(() => acceptDraft(dir, name));
+      watcher.log("draft", `Accepted draft "${name}" as the song`);
+      return json({ ok: true, project, drafts: listDrafts(dir) });
+    }
+    return json({ error: "Not found" }, 404);
+  };
+
   const server = Bun.serve({
-    port: basePort,
+    port: opts.port ?? 4173,
     hostname,
     idleTimeout: 120,
     async fetch(req) {
+      if (!isLocal(req)) return json({ error: "Only this computer can use the studio" }, 403);
       const url = new URL(req.url);
-      const path = url.pathname;
       try {
-        if (path.startsWith("/api/")) {
-          return await handleApi(req, url);
-        }
-        // Static UI.
-        const dist = uiDistDir();
-        if (!existsSync(join(dist, "index.html"))) {
-          return new Response(
-            "<!doctype html><meta charset=utf-8><title>riffbox</title><body style=\"font:16px system-ui;padding:2rem\"><h1>riffbox studio UI isn't built yet</h1><p>Run <code>bun run build:ui</code> in the riffbox repo, then refresh.</p></body>",
-            { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } },
-          );
-        }
-        let rel = path === "/" ? "index.html" : path.replace(/^\/+/, "");
-        if (rel.includes("..")) return new Response("Not found", { status: 404 });
-        let filePath = resolve(dist, rel);
-        if (!filePath.startsWith(dist + sep) && filePath !== dist) {
-          return new Response("Not found", { status: 404 });
-        }
-        if (!existsSync(filePath) || statSync(filePath).isDirectory()) {
-          // SPA fallback for unknown non-asset paths.
-          if (rel.startsWith("assets/") || rel.includes(".")) {
-            return new Response("Not found", { status: 404 });
-          }
-          filePath = join(dist, "index.html");
-        }
-        const ext = filePath.slice(filePath.lastIndexOf("."));
-        const headers: Record<string, string> = {
-          "Content-Type": MIME[ext] ?? "application/octet-stream",
-          "Cache-Control": rel === "index.html" ? "no-cache" : "public, max-age=3600",
-        };
-        return new Response(Bun.file(filePath), { headers });
+        return url.pathname.startsWith("/api/") ? await handleApi(req, url) : uiResponse(url.pathname);
       } catch (err) {
         return errorResponse(err);
       }
     },
   });
 
-  async function handleApi(req: Request, url: URL): Promise<Response> {
-    const path = url.pathname;
-    const method = req.method.toUpperCase();
-
-    try {
-      if (method === "GET" && path === "/api/health") {
-        return json({ ok: true, name: "riffbox", dir });
-      }
-
-      if (method === "GET" && path === "/api/activity") {
-        return json({ activity: activity.slice(0, 60) });
-      }
-
-      if (method === "GET" && path === "/api/state") {
-        const draft = url.searchParams.get("draft");
-        return json(stateFor(draft));
-      }
-
-      if (method === "GET" && path === "/api/projects") {
-        return json({ root: projectsRoot, current: resolve(dir), projects: listProjects() });
-      }
-
-      if (method === "GET" && path === "/api/board") {
-        const main = loadProject(dir);
-        const drafts = listDrafts(dir).flatMap((info) => {
-          try {
-            return [{ ...info, project: loadProject(dir, info.name) }];
-          } catch {
-            return [];
-          }
-        });
-        let mainMtimeMs = Date.now();
-        try {
-          mainMtimeMs = statSync(songPath(dir)).mtimeMs;
-        } catch {
-          /* keep fallback */
-        }
-        return json({ songDir: dir, main, mainMtimeMs, drafts });
-      }
-
-      if (method === "POST" && path === "/api/project") {
-        const body = (await readBody(req)) as { dir?: unknown };
-        if (typeof body?.dir !== "string" || !body.dir.trim()) {
-          return json({ error: "Project folder is required" }, 400);
-        }
-        const candidate = resolve(projectsRoot, body.dir);
-        const current = resolve(dir);
-        const rel = relative(projectsRoot, candidate);
-        const inRoot = rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
-        if (candidate !== current && (!inRoot || dirname(candidate) !== projectsRoot)) {
-          return json({ error: "Project must be a folder inside the projects folder" }, 400);
-        }
-        if (!existsSync(songPath(candidate))) {
-          return json({ error: "No song.json in that project folder" }, 400);
-        }
-        // Validate before mutating: a broken song.json must not strand the server on it.
-        let project: RiffProject;
-        try {
-          project = loadProject(candidate);
-        } catch (err) {
-          return json(
-            { error: `Invalid project: ${err instanceof Error ? err.message : String(err)}` },
-            400,
-          );
-        }
-        if (candidate !== current) {
-          dir = candidate;
-          ensureSongDir(dir);
-          activity.length = 0;
-          lastSignature = signature();
-          lastSnaps = snapshotAll();
-          lastAudioFiles = audioFileList();
-          lastSelfWrite = 0;
-          pushActivity("system", `Switched to project "${basename(dir)}"`, "studio", null);
-          broadcast({ type: "project", songDir: dir });
-        }
-        const state = stateFor(null);
-        return json({ ...state, project });
-      }
-
-      if (method === "GET" && path === "/api/events") {
-        let controllerRef: ReadableStreamDefaultController<Uint8Array> | null = null;
-        const stream = new ReadableStream<Uint8Array>({
-          start(controller) {
-            controllerRef = controller;
-            clients.add(controller);
-            controller.enqueue(encoder.encode(": connected\n\n"));
-          },
-          cancel() {
-            if (controllerRef) clients.delete(controllerRef);
-          },
-        });
-        return new Response(stream, {
-          headers: {
-            "Content-Type": "text/event-stream",
-            "Cache-Control": "no-cache",
-            Connection: "keep-alive",
-          },
-        });
-      }
-
-      if (method === "PUT" && path === "/api/song") {
-        const body = await readBody(req);
-        const project = normalizeProject(body);
-        const prev = readSnap(null);
-        lastSelfWrite = Date.now();
-        saveProject(dir, project, null);
-        pushActivity("song", `Studio: ${summariseChange(prev, project)}`, "studio", null);
-        broadcast({ type: "changed", scope: "main" });
-        return json({ ok: true, project, savedAt: Date.now() });
-      }
-
-      if (method === "PUT" && path.startsWith("/api/draft/")) {
-        const name = decodeURIComponent(path.slice("/api/draft/".length));
-        draftPath(dir, name);
-        const body = await readBody(req);
-        const project = normalizeProject(body);
-        const prev = readSnap(name);
-        lastSelfWrite = Date.now();
-        saveProject(dir, project, name);
-        pushActivity("draft", `Studio edited draft "${name}": ${summariseChange(prev, project)}`, "studio", name);
-        broadcast({ type: "changed", scope: name });
-        return json({ ok: true, project, savedAt: Date.now() });
-      }
-
-      if (method === "POST" && path === "/api/draft") {
-        const body = (await readBody(req)) as { name?: unknown; from?: unknown };
-        if (typeof body?.name !== "string" || !body.name.trim()) {
-          return json({ error: "Draft name is required" }, 400);
-        }
-        if (body.from !== undefined && body.from !== null && typeof body.from !== "string") {
-          return json({ error: "Draft source must be a draft name or main" }, 400);
-        }
-        const from = typeof body.from === "string" && body.from !== "main" ? body.from : null;
-        createDraft(dir, body.name.trim(), from);
-        lastSelfWrite = Date.now();
-        pushActivity("draft", `Created draft "${body.name.trim()}" from ${from ?? "song"}`, "studio", body.name.trim());
-        broadcast({ type: "changed", scope: "drafts" });
-        return json(stateFor(url.searchParams.get("draft")));
-      }
-
-      if (method === "POST" && path.match(/^\/api\/draft\/.+\/accept$/)) {
-        const name = decodeURIComponent(path.slice("/api/draft/".length, -"/accept".length));
-        const project = acceptDraft(dir, name);
-        lastSelfWrite = Date.now();
-        pushActivity("draft", `Accepted draft "${name}" as the song`, "studio", null);
-        broadcast({ type: "changed", scope: "main" });
-        return json({ ok: true, project, drafts: listDrafts(dir) });
-      }
-
-      if (method === "DELETE" && path.startsWith("/api/draft/")) {
-        const name = decodeURIComponent(path.slice("/api/draft/".length));
-        deleteDraft(dir, name);
-        lastSelfWrite = Date.now();
-        pushActivity("draft", `Deleted draft "${name}"`, "studio", null);
-        broadcast({ type: "changed", scope: "drafts" });
-        return json({ ok: true, drafts: listDrafts(dir) });
-      }
-
-      if (method === "POST" && path === "/api/take") {
-        const contentType = req.headers.get("content-type") ?? "";
-        if (!contentType.includes("wav") && !contentType.includes("octet-stream")) {
-          return json({ error: "Upload raw WAV with Content-Type: audio/wav" }, 400);
-        }
-        const buf = new Uint8Array(await req.arrayBuffer());
-        if (buf.byteLength > 60 * 1024 * 1024) return json({ error: "Recording is too large (max 60 MB)" }, 413);
-        const text = new TextDecoder().decode(buf.subarray(0, 12));
-        if (!text.startsWith("RIFF") || !text.includes("WAVE")) {
-          return json({ error: "Uploaded bytes are not a WAV file" }, 400);
-        }
-        const draft = url.searchParams.get("draft");
-        const name = url.searchParams.get("name") ?? "Voice";
-        const quantize = Number(url.searchParams.get("quantize") ?? "0.25");
-        const result = addTake(dir, buf, {
-          draft: draft && draft !== "main" ? draft : null,
-          name,
-          quantize: Number.isFinite(quantize) ? Math.max(0, quantize) : 0.25,
-        });
-        lastSelfWrite = Date.now();
-        pushActivity(
-          "audio",
-          `Added take "${name}" — ${result.notes.length} note${result.notes.length === 1 ? "" : "s"} detected`,
-          "studio",
-          draft && draft !== "main" ? draft : null,
-        );
-        broadcast({ type: "changed", scope: draft || "main" });
-        return json({
-          ok: true,
-          audioFile: result.audioFile,
-          durationSec: result.durationSec,
-          notes: result.notes,
-          audioTrackId: result.audioTrackId,
-          melodyTrackId: result.melodyTrackId,
-          project: result.project,
-        });
-      }
-
-      if (method === "POST" && path === "/api/playback") {
-        const body = await readBody(req);
-        const project = normalizeProject(body);
-        const wav = renderToWav(dir, project, 32000);
-        return new Response(wav, {
-          headers: {
-            "Content-Type": "audio/wav",
-            "Content-Length": String(wav.byteLength),
-            "Cache-Control": "no-store",
-          },
-        });
-      }
-
-      if (method === "POST" && path === "/api/render") {
-        const body = (await readBody(req)) as {
-          draft?: string | null;
-          project?: unknown;
-          modes?: string[];
-          sampleRate?: number;
-        };
-        const project = body.project
-          ? normalizeProject(body.project)
-          : loadProject(dir, body.draft && body.draft !== "main" ? body.draft : null);
-        const requested = Array.isArray(body.modes) && body.modes.length ? body.modes : ["mix"];
-        if (requested.some((m) => !["mix", "stems", "midi", "all"].includes(m))) {
-          return json({ error: "modes must be mix, stems, midi or all" }, 400);
-        }
-        const modes = requested.flatMap((m) => (m === "all" ? ["mix", "stems", "midi"] : [m]));
-        const rendersDir = join(dir, "renders");
-        mkdirSync(rendersDir, { recursive: true });
-        const base = slugify(project.name);
-        const files: { kind: string; name: string; path: string; url: string; bytes: number }[] = [];
-        const warnings: string[] = [];
-
-        if (modes.includes("mix") || modes.includes("stems")) {
-          const audio = renderProject(project, {
-            sampleRate: body.sampleRate ?? 44100,
-            loadAudio: (name) => loadAudioFrom(dir, name),
-          });
-          warnings.push(...audio.warnings);
-          if (modes.includes("mix")) {
-            const wav = encodeWav([audio.left, audio.right], audio.sampleRate);
-            const name = `${base}-mix.wav`;
-            writeFileSync(join(rendersDir, name), wav);
-            files.push({ kind: "mix", name, path: join(rendersDir, name), url: `/api/renders/${encodeURIComponent(name)}`, bytes: wav.byteLength });
-          }
-          if (modes.includes("stems")) {
-            const stemsDir = join(rendersDir, "stems");
-            mkdirSync(stemsDir, { recursive: true });
-            for (const track of project.tracks) {
-              const stem = audio.stems[track.id];
-              if (!stem || stem.left.length === 0) continue;
-              const wav = encodeWav([stem.left, stem.right], audio.sampleRate);
-              const name = `${base}-${slugify(track.name || track.id)}.wav`;
-              writeFileSync(join(stemsDir, name), wav);
-              files.push({
-                kind: "stem",
-                name: `stems/${name}`,
-                path: join(stemsDir, name),
-                url: `/api/renders/stems/${encodeURIComponent(name)}`,
-                bytes: wav.byteLength,
-              });
-            }
-          }
-        }
-        if (modes.includes("midi")) {
-          const midi = projectToMidi(project);
-          const name = `${base}.mid`;
-          writeFileSync(join(rendersDir, name), midi);
-          files.push({ kind: "midi", name, path: join(rendersDir, name), url: `/api/renders/${encodeURIComponent(name)}`, bytes: midi.byteLength });
-        }
-        pushActivity(
-          "render",
-          `Rendered ${files.map((f) => f.name).join(", ")}${body.draft && body.draft !== "main" ? ` from draft "${body.draft}"` : ""}`,
-          "studio",
-          body.draft && body.draft !== "main" ? body.draft : null,
-        );
-        broadcast({ type: "rendered" });
-        return json({ ok: true, files, ...(warnings.length ? { warnings } : {}) });
-      }
-
-      if (method === "POST" && path === "/api/earshot") {
-        const body = (await readBody(req)) as {
-          draft?: string | null;
-          project?: unknown;
-          targetLufs?: number;
-        };
-        const project = body.project
-          ? normalizeProject(body.project)
-          : loadProject(dir, body.draft && body.draft !== "main" ? body.draft : null);
-        const report = analyzeProject(project, (name) => loadAudioFrom(dir, name), {
-          targetLufs: typeof body.targetLufs === "number" ? body.targetLufs : -14,
-          label: body.draft && body.draft !== "main" ? `draft "${body.draft}"` : project.name,
-        });
-        return json(report);
-      }
-
-      if (method === "GET" && path.startsWith("/api/audio/")) {
-        const name = decodeURIComponent(path.slice("/api/audio/".length));
-        const file = audioPath(dir, name);
-        if (!existsSync(file)) return new Response("Not found", { status: 404 });
-        return new Response(Bun.file(file), {
-          headers: { "Content-Type": "audio/wav", "Cache-Control": "no-cache" },
-        });
-      }
-
-      if (method === "GET" && path.startsWith("/api/renders/")) {
-        const rel = decodeURIComponent(path.slice("/api/renders/".length));
-        const clean = normalize(rel);
-        if (clean.startsWith("..") || clean.includes("\0")) return new Response("Not found", { status: 404 });
-        const rendersDir = join(dir, "renders");
-        const file = resolve(rendersDir, clean);
-        if (!file.startsWith(rendersDir + sep)) return new Response("Not found", { status: 404 });
-        if (!existsSync(file)) return new Response("Not found", { status: 404 });
-        const ext = file.slice(file.lastIndexOf("."));
-        const type = ext === ".wav" ? "audio/wav" : ext === ".mid" ? "audio/midi" : "application/octet-stream";
-        return new Response(Bun.file(file), { headers: { "Content-Type": type } });
-      }
-
-      return json({ error: "Not found" }, 404);
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
-
   return {
-    server,
-    dir,
     port: server.port,
     url: `http://${hostname}:${server.port}`,
     stop: () => {
-      clearInterval(watcher);
+      watcher.stop();
       clearInterval(heartbeat);
       server.stop(true);
     },

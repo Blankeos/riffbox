@@ -64,7 +64,7 @@ function peak(a: Float32Array): number {
 beforeAll(() => {
   dir = makeTmpDir("server");
   writeFileSync(join(dir, "song.json"), JSON.stringify(baseSong, null, 2));
-  srv = startServer({ dir, port: 0, quiet: true });
+  srv = startServer({ dir, port: 0 });
 });
 
 afterAll(() => {
@@ -309,7 +309,7 @@ describe("riffbox server API", () => {
 
     const bad = await postJson("/api/render", { modes: ["karaoke"] });
     expect(bad.status).toBe(400);
-    expect((await readJson(bad)).error).toContain("modes must be mix, stems, midi or all");
+    expect((await readJson(bad)).error).toContain("mode must be mix, stems, midi or all");
   });
 
   test("POST /api/take stores an uploaded WAV and GET /api/audio serves it", async () => {
@@ -370,7 +370,7 @@ describe("riffbox server API", () => {
       join(invalid, "song.json"),
       JSON.stringify({ ...baseSong, tracks: [{ ...baseSong.tracks[0], instrument: "nope" }] }),
     );
-    const srv2 = startServer({ dir: good, projectsDir: parent, port: 0, quiet: true });
+    const srv2 = startServer({ dir: good, projectsDir: parent, port: 0 });
     try {
       const call = (path: string, init?: RequestInit) => fetch(`${srv2.url}${path}`, init);
       const post = (path: string, body: unknown) =>
@@ -452,7 +452,7 @@ describe("riffbox server API", () => {
     mkdirSync(beta, { recursive: true });
     writeFileSync(join(alpha, "song.json"), JSON.stringify({ ...baseSong, name: "Alpha Song" }, null, 2));
     writeFileSync(join(beta, "song.json"), JSON.stringify({ ...baseSong, name: "Beta Song", bpm: 96 }, null, 2));
-    const srv2 = startServer({ dir: alpha, projectsDir: parent, port: 0, quiet: true });
+    const srv2 = startServer({ dir: alpha, projectsDir: parent, port: 0 });
     try {
       const call = (path: string, init?: RequestInit) => fetch(`${srv2.url}${path}`, init);
       const listRes = await call("/api/projects");
@@ -511,5 +511,33 @@ describe("riffbox server API", () => {
       srv2.stop();
       removeDir(parent);
     }
+  });
+
+  test("a save based on an outdated version is refused, so an agent's edit survives", async () => {
+    const saved = await resetSong();
+    // The agent writes straight after the studio's own save.
+    const agentCopy = { ...saved.project, name: "Agent Song" };
+    writeFileSync(join(dir, "song.json"), JSON.stringify(agentCopy, null, 2));
+
+    const stale = await putJson(`/api/song?base=${saved.rev}`, { ...saved.project, bpm: 99 });
+    expect(stale.status).toBe(409);
+    expect(loadProject(dir).name).toBe("Agent Song");
+    const { activity } = await readJson(await api("/api/activity"));
+    expect(activity[0]).toMatchObject({ source: "disk", kind: "song" });
+    expect(activity[0].text).toContain("Agent Song");
+
+    // From the current version, it saves and returns the next one.
+    const { rev } = await readJson(await api("/api/state"));
+    const ok = await readJson(await putJson(`/api/song?base=${rev}`, { ...agentCopy, bpm: 99 }));
+    expect(ok.rev).not.toBe(rev);
+    expect(loadProject(dir)).toMatchObject({ name: "Agent Song", bpm: 99 });
+  });
+
+  test("requests from other sites and foreign hostnames are refused", async () => {
+    const get = (headers: Record<string, string>) => api("/api/state", { headers });
+    expect((await get({ Host: "evil.example" })).status).toBe(403);
+    expect((await get({ Origin: "https://evil.example" })).status).toBe(403);
+    expect((await get({ Origin: "null" })).status).toBe(403);
+    expect((await get({ Host: `localhost:${srv.port}`, Origin: "http://localhost:5173" })).status).toBe(200);
   });
 });
