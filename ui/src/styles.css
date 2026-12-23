@@ -413,7 +413,7 @@ input[type="range"]::-moz-range-thumb {
 }
 .topbar {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
   gap: 16px;
   padding: 8px 12px;
@@ -439,21 +439,26 @@ input[type="range"]::-moz-range-thumb {
   margin-right: 4px;
 }
 .project-btn {
+  flex: 0 1 auto;
+  min-width: 64px;
   max-width: 160px;
   padding: 0 8px;
 }
 .project-btn span {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .title-input {
   flex: 0 1 200px;
+  min-width: 96px;
   font-size: 15px;
   font-weight: 600;
   text-overflow: ellipsis;
 }
 .song-settings {
-  gap: 8px;
+  flex: none;
+  gap: 4px;
   margin-left: 4px;
 }
 .icon-btn.play {
@@ -1191,7 +1196,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* Medium: labels go, then the inspector moves under the editor. */
-@media (max-width: 1360px) {
+@media (max-width: 1420px) {
   .wide-label,
   .only-wide {
     display: none;
@@ -1201,13 +1206,15 @@ input[type="range"]::-moz-range-thumb {
     padding: 0;
   }
 }
-@media (max-width: 1100px) {
+@media (max-width: 1200px) {
   .topbar {
     grid-template-columns: 1fr auto;
   }
   .topbar-song {
     grid-column: 1 / -1;
   }
+}
+@media (max-width: 1100px) {
   .workspace {
     grid-template-columns: 224px minmax(0, 1fr);
     grid-template-rows: minmax(480px, 1fr) auto;
