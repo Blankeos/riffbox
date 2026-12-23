@@ -1,7 +1,7 @@
 {
   "name": "riffbox",
   "version": "0.1.0",
-  "description": "A tiny DAW that lives in a folder — for humans and agents.",
+  "description": "A small DAW that lives in a folder, for people and agents.",
   "license": "MIT",
   "homepage": "https://github.com/Blankeos/riffbox#readme",
   "repository": {

@@ -5,6 +5,8 @@ export default defineConfig({
   plugins: [solid()],
   server: {
     port: 5173,
+    // Shared song types live in ../src/core.
+    fs: { allow: [".."] },
     proxy: {
       "/api": {
         target: "http://127.0.0.1:4173",

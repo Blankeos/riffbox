@@ -1,13 +1,19 @@
-import { Show } from "solid-js";
-import type { ProjectInfo, RiffProject } from "../types";
-import { formatTime } from "../types";
-import { ProjectSwitcher } from "./ProjectSwitcher";
+import { For, Show } from "solid-js";
+import { clamp, type RiffProject } from "../types";
+import type { Player } from "../lib/player";
+import type { Session } from "../lib/session";
+import { folderName, formatTime, plural } from "../lib/format";
+import { Menu } from "./Menu";
 import {
   IconActivity,
   IconBoard,
+  IconCheck,
+  IconChevron,
   IconDownload,
-  IconLoop,
+  IconFolder,
   IconKeyboard,
+  IconLoop,
+  IconMenu,
   IconMic,
   IconMoon,
   IconPause,
@@ -17,243 +23,262 @@ import {
   IconStop,
   IconSun,
   IconUndo,
-  IconWave,
 } from "../icons";
 
 interface Props {
   project: RiffProject;
-  draft: string | null;
-  saveState: "saved" | "saving" | "error";
-  playing: boolean;
-  looping: boolean;
-  positionSec: number;
-  durationSec: number;
+  session: Session;
+  player: Player;
   theme: "dark" | "light";
-  canUndo: boolean;
-  canRedo: boolean;
-  onPlayToggle: () => void;
-  onStop: () => void;
-  onRewind: () => void;
-  onLoopToggle: () => void;
-  onTitle: (v: string) => void;
-  onBpm: (v: number) => void;
-  onBars: (v: number) => void;
-  onKey: (v: string) => void;
-  onUndo: () => void;
-  onRedo: () => void;
+  board: boolean;
+  sidebarOpen: boolean;
+  onTheme: () => void;
+  onBoard: () => void;
+  onSidebar: () => void;
   onHum: () => void;
   onExport: () => void;
-  onThemeToggle: () => void;
   onKeys: () => void;
-  onToggleSidebar: () => void;
   onActivity: () => void;
-  activityUnread: boolean;
-  projects: ProjectInfo[];
-  projectsRoot?: string;
-  projectDir: string;
-  onSwitchProject: (dir: string) => void;
-  onRefreshProjects: () => void;
-  projectBusy: boolean;
-  view: "studio" | "board";
-  onToggleBoard: () => void;
-  draftsCount: number;
 }
 
 export function TopBar(props: Props) {
-  const beatInfo = () => {
-    const beat = Math.max(0, props.positionSec * (props.project.bpm / 60));
-    const bpb = props.project.beatsPerBar || 4;
-    const bar = Math.floor(beat / bpb) + 1;
-    const inBar = Math.floor(beat % bpb) + 1;
-    return `${bar}.${inBar}`;
-  };
-
-  const commitBpm = (el: HTMLInputElement) => {
-    const v = Number(el.value);
-    if (Number.isFinite(v)) props.onBpm(Math.max(30, Math.min(300, Math.round(v * 100) / 100)));
-    else el.value = String(props.project.bpm);
-  };
-  const commitBars = (el: HTMLInputElement) => {
-    const v = Number(el.value);
-    if (Number.isFinite(v)) props.onBars(Math.max(1, Math.min(512, Math.round(v))));
-    else el.value = String(props.project.bars);
-  };
+  const s = () => props.session;
+  const beat = () => props.player.beat();
+  const seconds = (beats: number) => (beats * 60) / props.project.bpm;
+  const position = () => `${Math.floor(beat() / props.project.beatsPerBar) + 1}.${Math.floor(beat() % props.project.beatsPerBar) + 1}`;
+  const active = () => props.player.playing() || props.player.waiting();
 
   return (
     <header class="topbar">
-      <div class="brand" title="riffbox — a tiny DAW that lives in a folder">
-        <span class="brand-mark" aria-hidden="true">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <rect x="3" y="9" width="3.4" height="6" rx="1.7" fill="currentColor" />
-            <rect x="8.2" y="4" width="3.4" height="16" rx="1.7" fill="currentColor" />
-            <rect x="13.4" y="7" width="3.4" height="10" rx="1.7" fill="currentColor" fill-opacity="0.72" />
-            <rect x="18.6" y="10" width="3.4" height="4" rx="1.7" fill="currentColor" fill-opacity="0.45" />
-          </svg>
-        </span>
-        <span class="brand-name">
-          riff<span>box</span>
-        </span>
-      </div>
-
-      <ProjectSwitcher
-        projects={props.projects}
-        root={props.projectsRoot}
-        currentDir={props.projectDir}
-        busy={props.projectBusy}
-        onSwitch={props.onSwitchProject}
-        onRefresh={props.onRefreshProjects}
-      />
-
-      <button
-        class="icon-btn mobile-tracks-btn"
-        aria-label="Open drafts and tracks"
-        onClick={props.onToggleSidebar}
-      >
-        <IconWave size={17} />
-      </button>
-
-      <input
-        class="title-input"
-        aria-label="Song title"
-        value={props.project.name}
-        spellcheck={false}
-        onChange={(e) => props.onTitle(e.currentTarget.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-        }}
-      />
-
-      <div class="meta-group" aria-label="Song settings">
-        <label class="meta-input" title="Tempo (BPM)">
-          bpm
-          <input
-            type="number"
-            min="30"
-            max="300"
-            step="1"
+      <h1 class="sr-only">{props.project.name}</h1>
+      <div class="topbar-song">
+        <button
+          class="icon-btn only-narrow"
+          aria-label="Drafts and tracks"
+          aria-expanded={props.sidebarOpen}
+          onClick={props.onSidebar}
+        >
+          <IconMenu size={18} />
+        </button>
+        <svg class="logo" viewBox="0 0 64 64" role="img" aria-label="riffbox">
+          <rect width="64" height="64" rx="14" fill="var(--brand)" />
+          <path d="M17 26v12M27 16v32M37 22v20M47 28v8" stroke="var(--on-accent)" stroke-width="6" stroke-linecap="round" />
+        </svg>
+        <ProjectMenu session={s()} />
+        <input
+          class="field quiet title-input"
+          aria-label="Song title"
+          spellcheck={false}
+          value={props.project.name}
+          onChange={(e) => {
+            const name = e.currentTarget.value.trim();
+            if (name) s().commit((p) => (p.name = name));
+            else e.currentTarget.value = props.project.name;
+          }}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        />
+        <div class="song-settings" role="group" aria-label="Song settings">
+          <NumberField
+            label="BPM"
+            min={30}
+            max={300}
+            decimals={2}
             value={props.project.bpm}
-            aria-label="Tempo in BPM"
-            onChange={(e) => commitBpm(e.currentTarget)}
+            onChange={(v) => s().commit((p) => (p.bpm = v))}
           />
-        </label>
-        <label class="meta-input" title="Bars">
-          bars
-          <input
-            type="number"
-            min="1"
-            max="512"
-            step="1"
+          <NumberField
+            label="Bars"
+            min={1}
+            max={512}
             value={props.project.bars}
-            aria-label="Song length in bars"
-            onChange={(e) => commitBars(e.currentTarget)}
+            onChange={(v) => s().commit((p) => (p.bars = v))}
           />
-        </label>
-        <label class="meta-input" title="Key (notes only)">
-          key
-          <input
-            class="wide"
-            value={props.project.key ?? ""}
-            placeholder="—"
-            aria-label="Key"
-            spellcheck={false}
-            onChange={(e) => props.onKey(e.currentTarget.value)}
-          />
-        </label>
-      </div>
-
-      <div class="spacer" />
-
-      <div class="transport" role="group" aria-label="Transport">
-        <button class="tbtn" onClick={props.onRewind} aria-label="Back to start" title="Back to start">
-          <IconRewind size={15} />
-        </button>
-        <button
-          class="tbtn play"
-          onClick={props.onPlayToggle}
-          aria-label={props.playing ? "Pause" : "Play"}
-          title={`${props.playing ? "Pause" : "Play"} (Space)`}
-        >
-          {props.playing ? <IconPause size={16} /> : <IconPlay size={16} />}
-        </button>
-        <button class="tbtn" onClick={props.onStop} aria-label="Stop" title="Stop">
-          <IconStop size={14} />
-        </button>
-        <button
-          class={`tbtn${props.looping ? " on" : ""}`}
-          onClick={props.onLoopToggle}
-          aria-label="Loop song"
-          aria-pressed={props.looping}
-          title="Loop (L)"
-        >
-          <IconLoop size={15} />
-        </button>
-        <div class="transport-time" aria-live="off">
-          <strong>{beatInfo()}</strong>
-          {formatTime(props.positionSec)} / {formatTime(props.durationSec)}
+          <label class="setting">
+            Key
+            <input
+              class="key"
+              placeholder="none"
+              maxlength="40"
+              spellcheck={false}
+              value={props.project.key ?? ""}
+              onChange={(e) => {
+                const key = e.currentTarget.value.trim();
+                s().commit((p) => {
+                  if (key) p.key = key;
+                  else delete p.key;
+                });
+              }}
+            />
+          </label>
         </div>
       </div>
 
-      <div class="spacer" />
-
-      <div class="actions">
-        <button class="icon-btn" onClick={props.onUndo} disabled={!props.canUndo} aria-label="Undo" title="Undo (⌘Z)">
-          <IconUndo size={15} />
+      <div class="transport" role="group" aria-label="Transport">
+        <button class="icon-btn" aria-label="Back to start" title="Back to start (Home)" onClick={() => props.player.seek(0)}>
+          <IconRewind size={16} />
+        </button>
+        <button
+          class="icon-btn play"
+          aria-label={active() ? "Pause" : "Play"}
+          title={`${active() ? "Pause" : "Play"} (Space)`}
+          onClick={() => props.player.toggle()}
+        >
+          {active() ? <IconPause size={18} /> : <IconPlay size={18} />}
+        </button>
+        <button class="icon-btn" aria-label="Stop" title="Stop" onClick={() => props.player.stop()}>
+          <IconStop size={16} />
         </button>
         <button
           class="icon-btn"
-          onClick={props.onRedo}
-          disabled={!props.canRedo}
+          aria-label="Loop song"
+          aria-pressed={props.player.looping()}
+          title="Loop (L)"
+          onClick={() => props.player.toggleLoop()}
+        >
+          <IconLoop size={16} />
+        </button>
+        <div class="time">
+          <strong title="Bar.beat">{position()}</strong>
+          <span>
+            {formatTime(seconds(beat()))} / {formatTime(seconds(props.project.bars * props.project.beatsPerBar))}
+          </span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="icon-btn" aria-label="Undo" title={`Undo (${s().undoKey})`} disabled={!s().canUndo()} onClick={() => s().undo()}>
+          <IconUndo size={16} />
+        </button>
+        <button
+          class="icon-btn"
           aria-label="Redo"
-          title="Redo (⇧⌘Z)"
+          title={`Redo (Shift+${s().undoKey})`}
+          disabled={!s().canRedo()}
+          onClick={() => s().redo()}
         >
-          <IconRedo size={15} />
+          <IconRedo size={16} />
+        </button>
+        <button class="btn ghost" aria-label="Drafts board" aria-pressed={props.board} title="Drafts board (B)" onClick={props.onBoard}>
+          <IconBoard size={16} />
+          <span class="wide-label">Board</span>
+        </button>
+        <button class="btn ghost" aria-label="Hum a melody" title="Hum a melody (R)" onClick={props.onHum}>
+          <IconMic size={16} />
+          <span class="wide-label">Hum</span>
+        </button>
+        <button class="btn primary" aria-label="Export" title="Export (E)" onClick={props.onExport}>
+          <IconDownload size={16} />
+          <span class="wide-label">Export</span>
         </button>
         <button
-          class={`btn board-btn${props.view === "board" ? " is-active" : ""}`}
-          onClick={props.onToggleBoard}
-          aria-pressed={props.view === "board"}
-          title="Drafts board — compare and accept versions"
-        >
-          <IconBoard size={14} />
-          <span class="hide-mobile">Board</span>
-          <Show when={props.draftsCount > 0}>
-            <span class="board-count">{props.draftsCount}</span>
-          </Show>
-        </button>
-        <button class="btn accent-soft" onClick={props.onHum} title="Hum or sing a melody (R)">
-          <IconMic size={14} />
-          <span class="hide-mobile">Hum</span>
-        </button>
-        <button class="btn primary" onClick={props.onExport} title="Export audio and MIDI">
-          <IconDownload size={14} />
-          <span class="hide-mobile">Export</span>
-        </button>
-        <button
-          class="icon-btn activity-btn"
+          class="icon-btn"
+          aria-label={s().unread() ? "Activity, new changes" : "Activity"}
+          title="Activity"
           onClick={props.onActivity}
-          aria-label="Activity log"
-          title="Activity — live edits from you and agents"
         >
           <IconActivity size={16} />
-          {props.activityUnread && <span class="activity-badge" aria-label="New activity" />}
+          <Show when={s().unread()}>
+            <span class="unread" />
+          </Show>
+        </button>
+        <button class="icon-btn only-wide" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={props.onKeys}>
+          <IconKeyboard size={16} />
         </button>
         <button
           class="icon-btn"
-          onClick={props.onKeys}
-          aria-label="Keyboard shortcuts"
-          title="Keyboard shortcuts (?)"
+          aria-label={`Use ${props.theme === "dark" ? "light" : "dark"} theme`}
+          title="Theme (T)"
+          onClick={props.onTheme}
         >
-          <IconKeyboard size={15} />
-        </button>
-        <button
-          class="icon-btn"
-          onClick={props.onThemeToggle}
-          aria-label="Toggle light or dark theme"
-          title="Toggle theme (T)"
-        >
-          {props.theme === "dark" ? <IconSun size={15} /> : <IconMoon size={15} />}
+          {props.theme === "dark" ? <IconSun size={16} /> : <IconMoon size={16} />}
         </button>
       </div>
     </header>
+  );
+}
+
+interface NumberFieldProps {
+  label: string;
+  min: number;
+  max: number;
+  decimals?: number;
+  value: number;
+  onChange: (value: number) => void;
+}
+
+function NumberField(props: NumberFieldProps) {
+  const apply = (input: HTMLInputElement) => {
+    const scale = 10 ** (props.decimals ?? 0);
+    const typed = input.valueAsNumber;
+    // An empty or invalid entry keeps the current value.
+    const next = Number.isFinite(typed) ? clamp(Math.round(typed * scale) / scale, props.min, props.max) : props.value;
+    input.value = String(next);
+    if (next !== props.value) props.onChange(next);
+  };
+  return (
+    <label class="setting">
+      {props.label}
+      <input
+        type="number"
+        min={props.min}
+        max={props.max}
+        step="any"
+        value={props.value}
+        onChange={(e) => apply(e.currentTarget)}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+          e.preventDefault();
+          e.currentTarget.value = String((e.currentTarget.valueAsNumber || props.value) + (e.key === "ArrowUp" ? 1 : -1));
+          apply(e.currentTarget);
+        }}
+      />
+    </label>
+  );
+}
+
+function ProjectMenu(props: { session: Session }) {
+  const current = () => props.session.songDir();
+  return (
+    <Menu
+      label="Projects"
+      triggerClass="btn ghost project-btn"
+      triggerLabel={`Project: ${folderName(current())}`}
+      title={current()}
+      disabled={props.session.busy()}
+      onOpen={() => void props.session.refreshProjects()}
+      trigger={
+        <>
+          <IconFolder size={16} />
+          <span>{folderName(current())}</span>
+          <IconChevron size={12} />
+        </>
+      }
+    >
+      <For each={props.session.projects()}>
+        {(p) => (
+          <button
+            class="menu-item"
+            type="button"
+            role="menuitemradio"
+            tabindex="-1"
+            aria-checked={p.dir === current()}
+            onClick={() => void props.session.switchProject(p.dir)}
+          >
+            <span>
+              <strong>{p.name}</strong>
+              <small>
+                {p.title}, {p.bpm} BPM, {plural(p.tracks, "track")}
+              </small>
+            </span>
+            <Show when={p.dir === current()}>
+              <IconCheck size={16} />
+            </Show>
+          </button>
+        )}
+      </For>
+      <p class="menu-note" role="none">
+        Song folders next to this one appear here.
+      </p>
+    </Menu>
   );
 }

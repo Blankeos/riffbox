@@ -1,200 +1,124 @@
 import { createSignal } from "solid-js";
 
-/**
- * Transport backed by Web Audio. The server renders a WAV for the current project
- * (the same renderer that powers exports), we decode it and play it.
- */
+interface Loaded {
+  audio: AudioBuffer;
+  /** Song length; the audio runs a little longer so releases can ring out. */
+  beats: number;
+  bpm: number;
+}
+
+/** Plays the WAV the server renders. Positions are in beats, so they survive tempo and length changes. */
 export function createPlayer() {
   let ctx: AudioContext | null = null;
-  let buffer: AudioBuffer | null = null;
+  let loaded: Loaded | null = null;
   let source: AudioBufferSourceNode | null = null;
-  let gainNode: GainNode | null = null;
-  let startedAtCtx = 0;
-  let offsetSec = 0;
-  let raf = 0;
-  let stopping = false;
+  let startedAt = 0;
+  let startBeat = 0;
+  let frame = 0;
 
   const [playing, setPlaying] = createSignal(false);
-  const [position, setPosition] = createSignal(0);
-  const [duration, setDuration] = createSignal(0);
+  /** Play was pressed before the first render arrived. */
+  const [waiting, setWaiting] = createSignal(false);
+  const [beat, setBeat] = createSignal(0);
   const [looping, setLooping] = createSignal(false);
-  const [ready, setReady] = createSignal(false);
-  let loop = false;
 
-  function ensureCtx(): AudioContext {
-    if (!ctx) {
-      ctx = new AudioContext();
-      gainNode = ctx.createGain();
-      gainNode.gain.value = 1;
-      gainNode.connect(ctx.destination);
-    }
-    return ctx;
-  }
+  const context = () => (ctx ??= new AudioContext());
 
-  function stopSource() {
-    stopping = true;
-    if (source) {
-      try {
-        source.onended = null;
-        source.stop();
-      } catch {
-        /* already stopped */
-      }
-      try {
-        source.disconnect();
-      } catch {
-        /* ignore */
-      }
-      source = null;
-    }
-    stopping = false;
-  }
+  const now = () => {
+    if (!source || !ctx || !loaded) return beat();
+    const at = startBeat + ((ctx.currentTime - startedAt) * loaded.bpm) / 60;
+    return looping() ? at % loaded.beats : Math.min(at, loaded.beats);
+  };
 
-  function tick() {
-    if (!playing() || !ctx || !buffer) return;
-    const elapsed = ctx.currentTime - startedAtCtx;
-    const total = buffer.duration;
-    let pos = offsetSec + elapsed;
-    if (loop) {
-      pos = total > 0 ? pos % total : 0;
-    } else if (pos >= total) {
-      stop();
-      return;
-    }
-    setPosition(Math.min(pos, total));
-    raf = requestAnimationFrame(tick);
-  }
+  const halt = () => {
+    cancelAnimationFrame(frame);
+    if (!source) return;
+    source.onended = null;
+    source.stop();
+    source.disconnect();
+    source = null;
+  };
 
-  async function loadWav(data: ArrayBuffer, opts: { keepPosition?: boolean } = {}) {
-    const c = ensureCtx();
-    const decoded = await c.decodeAudioData(data.slice(0));
-    const wasPlaying = playing();
-    const oldDuration = buffer?.duration ?? 0;
-    const oldPos = position();
-    const ratio = oldDuration > 0 && opts.keepPosition ? oldPos / oldDuration : 0;
-    stopSource();
-    cancelAnimationFrame(raf);
-    buffer = decoded;
-    setDuration(decoded.duration);
-    setReady(true);
-    if (opts.keepPosition && oldDuration > 0) {
-      offsetSec = ratio * decoded.duration;
-    } else {
-      offsetSec = Math.min(offsetSec, decoded.duration);
-    }
-    setPosition(offsetSec);
-    if (wasPlaying) {
-      startSource(offsetSec);
-    }
-  }
+  const tick = () => {
+    setBeat(now());
+    frame = requestAnimationFrame(tick);
+  };
 
-  function startSource(fromSec: number) {
-    if (!ctx || !buffer) return;
-    stopSource();
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    src.loop = loop;
-    if (loop) {
-      src.loopStart = 0;
-      src.loopEnd = buffer.duration;
-    }
-    src.connect(gainNode!);
-    src.onended = () => {
-      if (stopping) return;
-      // Natural end (non-loop).
-      if (!loop) {
-        setPlaying(false);
-        offsetSec = 0;
-        setPosition(0);
-        source = null;
-      }
-    };
-    offsetSec = Math.max(0, Math.min(fromSec, buffer.duration));
-    startedAtCtx = ctx.currentTime;
-    src.start(0, offsetSec);
-    source = src;
+  const start = (from: number) => {
+    if (!loaded) return;
+    halt();
+    const c = context();
+    const at = from >= loaded.beats ? 0 : from;
+    const next = c.createBufferSource();
+    next.buffer = loaded.audio;
+    next.loop = looping();
+    next.loopEnd = (loaded.beats * 60) / loaded.bpm;
+    next.connect(c.destination);
+    next.onended = stop;
+    next.start(0, (at * 60) / loaded.bpm);
+    source = next;
+    startedAt = c.currentTime;
+    startBeat = at;
     setPlaying(true);
-    cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(tick);
-  }
-
-  async function play(fromSec?: number) {
-    const c = ensureCtx();
-    if (c.state === "suspended") await c.resume();
-    if (!buffer) return;
-    let start = fromSec ?? offsetSec;
-    if (!loop && start >= buffer.duration - 0.02) start = 0;
-    startSource(start);
-  }
-
-  function pause() {
-    if (!playing() || !ctx || !buffer) return;
-    const elapsed = ctx.currentTime - startedAtCtx;
-    const total = buffer.duration;
-    let pos = offsetSec + elapsed;
-    if (loop) pos = total > 0 ? pos % total : 0;
-    pos = Math.min(pos, total);
-    stopSource();
-    cancelAnimationFrame(raf);
-    offsetSec = pos;
-    setPosition(pos);
-    setPlaying(false);
-  }
+    tick();
+  };
 
   function stop() {
-    stopSource();
-    cancelAnimationFrame(raf);
-    offsetSec = 0;
-    setPosition(0);
+    halt();
+    setWaiting(false);
     setPlaying(false);
+    setBeat(0);
   }
 
-  function seek(sec: number) {
-    const total = buffer?.duration ?? duration();
-    const pos = Math.max(0, Math.min(sec, total));
-    offsetSec = pos;
-    setPosition(pos);
-    if (playing()) startSource(pos);
-  }
+  const pause = () => {
+    const at = now();
+    halt();
+    setWaiting(false);
+    setPlaying(false);
+    setBeat(at);
+  };
 
-  function setLoop(on: boolean) {
-    if (on === loop) return;
-    const wasPlaying = playing();
-    const pos = wasPlaying ? currentPosition() : offsetSec;
-    loop = on;
-    setLooping(on);
-    if (wasPlaying) startSource(pos);
-  }
+  const play = async () => {
+    setWaiting(!loaded);
+    await context().resume();
+    if (loaded && !playing()) start(beat());
+  };
 
-  function currentPosition(): number {
-    if (!ctx || !buffer) return offsetSec;
-    const total = buffer.duration;
-    let pos = offsetSec + (ctx.currentTime - startedAtCtx);
-    if (loop) pos = total > 0 ? pos % total : 0;
-    return Math.min(pos, total);
-  }
-
-  function dispose() {
-    stop();
-    if (ctx) {
-      void ctx.close();
-      ctx = null;
-    }
-  }
+  const seek = (to: number) => {
+    setBeat(Math.max(0, to));
+    if (playing()) start(beat());
+  };
 
   return {
     playing,
-    position,
-    duration,
+    waiting,
+    beat,
     looping,
-    ready,
-    loadWav,
-    play,
     pause,
     stop,
     seek,
-    setLoop,
-    dispose,
-    toggle: () => (playing() ? pause() : void play()),
+    toggle: () => (playing() || waiting() ? pause() : void play()),
+    toggleLoop() {
+      const at = now();
+      setLooping(!looping());
+      if (playing()) start(at);
+    },
+    async load(wav: ArrayBuffer, song: { beats: number; bpm: number }) {
+      const audio = await context().decodeAudioData(wav);
+      const at = now();
+      loaded = { audio, ...song };
+      if (playing() || waiting()) {
+        setWaiting(false);
+        start(at);
+      } else {
+        setBeat(Math.min(at, song.beats));
+      }
+    },
+    dispose() {
+      halt();
+      void ctx?.close();
+    },
   };
 }
+
+export type Player = ReturnType<typeof createPlayer>;

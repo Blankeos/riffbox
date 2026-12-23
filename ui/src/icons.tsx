@@ -101,12 +101,6 @@ export const IconTrash = (p: P) => (
     <path d="M10 11v5M14 11v5" />
   </Svg>
 );
-export const IconCopy = (p: P) => (
-  <Svg {...p}>
-    <rect x="8" y="8" width="12" height="12" rx="2.5" />
-    <path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" />
-  </Svg>
-);
 export const IconChevron = (p: P) => (
   <Svg {...p}>
     <path d="m6 9 6 6 6-6" />
@@ -147,9 +141,12 @@ export const IconActivity = (p: P) => (
     <path d="M3 12h3.5l2.2-6 4.2 12 2.3-6H21" />
   </Svg>
 );
-export const IconSpark = (p: P) => (
+export const IconBranch = (p: P) => (
   <Svg {...p}>
-    <path d="M12 2.5 14 9l6.5 2-6.5 2-2 6.5L10 13l-6.5-2L10 9l2-6.5Z" />
+    <circle cx="6.5" cy="5.5" r="2.5" />
+    <circle cx="6.5" cy="18.5" r="2.5" />
+    <circle cx="17.5" cy="8.5" r="2.5" />
+    <path d="M6.5 8v8M17.5 11c0 3.5-4 3.5-7 4.2" />
   </Svg>
 );
 export const IconFolder = (p: P) => (
@@ -163,5 +160,10 @@ export const IconBoard = (p: P) => (
     <rect x="13" y="3.5" width="7.5" height="7.5" rx="2" />
     <rect x="3.5" y="13" width="7.5" height="7.5" rx="2" />
     <rect x="13" y="13" width="7.5" height="7.5" rx="2" />
+  </Svg>
+);
+export const IconMenu = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 7h16M4 12h16M4 17h16" />
   </Svg>
 );

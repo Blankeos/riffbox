@@ -1,76 +1,33 @@
-import { createResource, onCleanup } from "solid-js";
-import { fetchAudioBytes } from "../lib/api";
+import { createResource, Show } from "solid-js";
+import { fetchAudio } from "../lib/api";
 
-const cache = new Map<string, Promise<Float32Array>>();
+const BUCKETS = 160;
+/** Takes never change once stored, so their shapes can be kept. */
+const cache = new Map<string, string>();
 
-async function loadPeaks(file: string): Promise<Float32Array> {
-  let p = cache.get(file);
-  if (!p) {
-    p = (async () => {
-      const bytes = await fetchAudioBytes(file);
-      const ctx = new AudioContext();
-      try {
-        const buf = await ctx.decodeAudioData(bytes.slice(0));
-        const data = buf.getChannelData(0);
-        const buckets = 72;
-        const peaks = new Float32Array(buckets);
-        const size = Math.max(1, Math.floor(data.length / buckets));
-        for (let b = 0; b < buckets; b++) {
-          let max = 0;
-          const start = b * size;
-          const end = Math.min(data.length, start + size);
-          for (let i = start; i < end; i += 2) {
-            const v = Math.abs(data[i]);
-            if (v > max) max = v;
-          }
-          peaks[b] = max;
-        }
-        return peaks;
-      } finally {
-        void ctx.close();
-      }
-    })();
-    cache.set(file, p);
+async function loadShape(file: string): Promise<string> {
+  const known = cache.get(file);
+  if (known) return known;
+  const audio = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await fetchAudio(file));
+  const data = audio.getChannelData(0);
+  const size = Math.max(1, Math.floor(data.length / BUCKETS));
+  let path = "";
+  for (let i = 0; i < BUCKETS; i++) {
+    let peak = 0.02;
+    for (const v of data.subarray(i * size, (i + 1) * size)) peak = Math.max(peak, Math.abs(v));
+    path += `M${i + 0.5} ${1 - peak}V${1 + peak}`;
   }
-  return p;
+  cache.set(file, path);
+  return path;
 }
 
-/** Decoded waveform preview for audio clips. */
-export function Waveform(props: { file: string; color: string; height?: number }) {
-  const [peaks] = createResource(() => props.file, loadPeaks);
-  const h = () => props.height ?? 60;
-  const barW = 4;
-  const gap = 2;
+export function Waveform(props: { file: string; color?: string }) {
+  const [shape] = createResource(() => props.file, loadShape);
   return (
-    <svg
-      class="waveform"
-      viewBox={`0 0 ${72 * (barW + gap)} ${h()}`}
-      preserveAspectRatio="none"
-      role="img"
-      aria-label={`Waveform for ${props.file}`}
-      style={{ height: `${h()}px` }}
-    >
-      {peaks.error ? (
-        <text x="8" y={h() / 2} fill="var(--faint)" font-size="11" font-family="var(--font-mono)">
-          Could not draw waveform
-        </text>
-      ) : (
-        Array.from({ length: 72 }).map((_, i) => {
-          const peak = peaks() ? Math.max(0.04, peaks()![i] ?? 0) : 0.08;
-          const bh = Math.max(3, peak * (h() - 10));
-          return (
-            <rect
-              x={i * (barW + gap) + 1}
-              y={(h() - bh) / 2}
-              width={barW}
-              height={bh}
-              rx={1.5}
-              fill={props.color}
-              opacity={peaks() ? 0.8 : 0.25}
-            />
-          );
-        })
-      )}
-    </svg>
+    <Show when={!shape.error} fallback={<p class="empty">Couldn't read audio/{props.file}</p>}>
+      <svg class="waveform" viewBox={`0 0 ${BUCKETS} 2`} preserveAspectRatio="none" role="img" aria-label={`Waveform of ${props.file}`} style={{ "--track": props.color }}>
+        <path d={shape()} stroke-width="0.6" />
+      </svg>
+    </Show>
   );
 }
