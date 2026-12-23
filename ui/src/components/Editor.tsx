@@ -1,4 +1,4 @@
-import { createEffect, For, Match, on, Show, Switch } from "solid-js";
+import { createEffect, createSignal, For, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
 import { type RiffProject, type Track } from "../types";
 import type { Edit } from "../lib/session";
 import { plural } from "../lib/format";
@@ -26,6 +26,13 @@ interface Props {
 
 export function Editor(props: Props) {
   let body!: HTMLDivElement;
+  const [height, setHeight] = createSignal(0);
+
+  onMount(() => {
+    const observer = new ResizeObserver(() => setHeight(body.clientHeight));
+    observer.observe(body);
+    onCleanup(() => observer.disconnect());
+  });
 
   createEffect(() => {
     body.scrollLeft = props.scrollLeft;
@@ -62,7 +69,10 @@ export function Editor(props: Props) {
   return (
     <section class="editor" aria-labelledby="editor-heading">
       <header class="editor-head">
-        <h2 id="editor-heading">{props.track?.name ?? "No track selected"}</h2>
+        <h2 id="editor-heading">
+          <Show when={props.track}>{(track) => <i class="swatch" style={{ "--track": track().color }} />}</Show>
+          {props.track?.name ?? "No track selected"}
+        </h2>
         <span class="hint">{hint()}</span>
         <Show when={props.track?.kind === "synth"}>
           <label class="setting">
@@ -98,7 +108,14 @@ export function Editor(props: Props) {
                 />
               </Match>
               <Match when={track().kind === "drums"}>
-                <DrumGrid project={props.project} track={track()} pxPerBeat={props.pxPerBeat} playhead={props.playhead} onEdit={editTrack} />
+                <DrumGrid
+                  project={props.project}
+                  track={track()}
+                  pxPerBeat={props.pxPerBeat}
+                  playhead={props.playhead}
+                  height={height()}
+                  onEdit={editTrack}
+                />
               </Match>
               <Match when={track().kind === "audio"}>
                 <div class="clips">

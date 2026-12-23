@@ -49,7 +49,7 @@ export function Inspector(props: Props) {
     <aside class="inspector" aria-label="Track and song settings">
       <Show when={props.track}>
         {(track) => (
-          <section aria-labelledby="track-heading">
+          <section aria-labelledby="track-heading" style={{ "--track": track().color }}>
             <h2 id="track-heading">Track</h2>
             <label class="stack">
               Name
@@ -98,6 +98,7 @@ export function Inspector(props: Props) {
               min={-1}
               max={1}
               step={0.05}
+              origin={0}
               value={track().pan}
               onInput={(v) => s().preview(onTrack((t) => (t.pan = v)))}
               onChange={s().endPreview}

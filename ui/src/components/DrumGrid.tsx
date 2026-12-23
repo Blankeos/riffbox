@@ -6,11 +6,14 @@ interface Props {
   track: Track;
   pxPerBeat: number;
   playhead: number;
+  /** Space to fill; rows grow to use it. */
+  height: number;
   onEdit: (edit: (track: Track) => void) => void;
 }
 
 const STEP = 0.25;
-const ROW_H = 24;
+const MIN_ROW = 24;
+const MAX_ROW = 72;
 
 /**
  * Step grid. The cells are drawn, not built: a long song has thousands. One real button acts as
@@ -19,6 +22,7 @@ const ROW_H = 24;
 export function DrumGrid(props: Props) {
   const [cursor, setCursor] = createSignal({ row: 0, step: 0 });
 
+  const rowH = () => clamp(Math.floor(props.height / DRUM_VOICES.length), MIN_ROW, MAX_ROW);
   const steps = () => Math.ceil(songLengthBeats(props.project) / STEP);
   const stepsPerBar = () => props.project.beatsPerBar / STEP;
   const hitsAt = (row: number, step: number) =>
@@ -58,7 +62,7 @@ export function DrumGrid(props: Props) {
   };
 
   const place = (row: number, beat: number) =>
-    `translate(${GUTTER + beat * props.pxPerBeat}px, ${row * ROW_H}px)`;
+    `translate(${GUTTER + beat * props.pxPerBeat}px, ${row * rowH()}px)`;
 
   return (
     <div
@@ -67,23 +71,23 @@ export function DrumGrid(props: Props) {
       aria-label={`${props.track.name} steps`}
       style={{
         width: `${GUTTER + songLengthBeats(props.project) * props.pxPerBeat}px`,
-        height: `${DRUM_VOICES.length * ROW_H}px`,
+        height: `${DRUM_VOICES.length * rowH()}px`,
         "--step": `${STEP * props.pxPerBeat}px`,
         "--beat": `${props.pxPerBeat}px`,
         "--bar": `${props.pxPerBeat * props.project.beatsPerBar}px`,
-        "--row": `${ROW_H}px`,
+        "--row": `${rowH()}px`,
       }}
       onClick={(e) => {
         const rect = e.currentTarget.getBoundingClientRect();
         const step = Math.floor((e.clientX - rect.left - GUTTER) / (STEP * props.pxPerBeat));
-        const row = Math.floor((e.clientY - rect.top) / ROW_H);
+        const row = Math.floor((e.clientY - rect.top) / rowH());
         // detail is 0 for the cursor button's own keyboard clicks, which onKeyDown handles.
         if (e.detail > 0 && step >= 0 && step < steps() && DRUM_VOICES[row]) toggle(row, step);
       }}
     >
-      <div class="grid-lines steps" />
+      <div class="grid-lines steps" classList={{ dense: STEP * props.pxPerBeat < 10 }} />
       <div class="keys">
-        <For each={DRUM_VOICES}>{(v, i) => <span style={{ top: `${i() * ROW_H}px` }}>{v.name}</span>}</For>
+        <For each={DRUM_VOICES}>{(v, i) => <span style={{ top: `${i() * rowH()}px` }}>{v.name}</span>}</For>
       </div>
       <For each={props.track.notes}>
         {(n) => (
@@ -92,7 +96,7 @@ export function DrumGrid(props: Props) {
             style={{
               transform: place(DRUM_VOICES.findIndex((v) => v.pitch === n.pitch), n.start),
               "--track": props.track.color,
-              opacity: 0.45 + n.velocity * 0.55,
+              "--velocity": n.velocity,
             }}
           />
         )}

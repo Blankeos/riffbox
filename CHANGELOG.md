@@ -4,8 +4,10 @@
 
 **Studio**
 
-- New design in neutral greys with one orange accent, in dark and light. Smaller labels are readable,
-  every control has a name for screen readers, and motion stops when the system asks for less.
+- New design, in dark and light: keys you can press, faders, and one screen for position, tempo and
+  key. Anything raised can be pressed; anything lit is on. Every control has a name for screen
+  readers, and motion stops when the system asks for less.
+- Drum rows grow to fill the window, and louder hits stand taller. The piano roll has piano keys.
 - Drafts board (`B`): see, play, open and accept every version in one place.
 - Song menu: open sibling songs without restarting.
 - Full keyboard control, including the piano roll and drum grid. Press `?` for the list.

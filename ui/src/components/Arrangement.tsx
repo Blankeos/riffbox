@@ -64,6 +64,7 @@ export function Arrangement(props: Props) {
             <div
               class="arr-lane"
               classList={{ selected: props.selectedTrackId === track().id, muted: track().mute }}
+              style={{ "--track": track().color }}
               onPointerDown={(e) => {
                 if (e.button !== 0) return;
                 props.onSelectTrack(track().id);
@@ -71,13 +72,13 @@ export function Arrangement(props: Props) {
               }}
             >
               <span class="arr-label" title={track().name}>
-                <i class="swatch" style={{ "--track": track().color }} />
+                {track().name}
               </span>
               <svg
                 class="shape"
                 viewBox={`0 0 ${beats()} 1`}
                 preserveAspectRatio="none"
-                style={{ width: `${width()}px`, "--track": track().color }}
+                style={{ width: `${width()}px` }}
                 aria-hidden="true"
               >
                 <path d={trackShape(track())} />

@@ -24,6 +24,7 @@ import { Inspector } from "./components/Inspector";
 import { ShortcutsModal } from "./components/ShortcutsModal";
 import { Sidebar } from "./components/Sidebar";
 import { Toasts, type ToastItem } from "./components/Toasts";
+import { IconKeyboard, IconMoon, IconSun } from "./icons";
 import { TopBar } from "./components/TopBar";
 
 const SAVE_LABELS: Record<SaveState, string> = {
@@ -305,15 +306,12 @@ export function App() {
             project={p()}
             session={session}
             player={player}
-            theme={theme() as "dark" | "light"}
             board={view() === "board"}
             sidebarOpen={sidebarOpen()}
-            onTheme={toggleTheme}
             onBoard={toggleBoard}
             onSidebar={() => setSidebarOpen(!sidebarOpen())}
             onHum={() => void openHum()}
             onExport={() => setModal("export")}
-            onKeys={() => setModal("keys")}
             onActivity={() => setModal("activity")}
           />
 
@@ -362,7 +360,7 @@ export function App() {
               onAddTrack={addTrack}
               onToggle={toggle}
             />
-            <main class="stage" ref={stage}>
+            <main class="stage" classList={{ well: view() === "studio" }} ref={stage}>
               <Show
                 when={view() === "studio"}
                 fallback={<Board session={session} player={player} now={now()} onOpen={openStudio} />}
@@ -420,6 +418,19 @@ export function App() {
             </span>
             <span class="path" title={session.songDir()}>
               {session.songDir()}
+            </span>
+            <span class="status-tools">
+              <button class="icon-btn small" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setModal("keys")}>
+                <IconKeyboard size={16} />
+              </button>
+              <button
+                class="icon-btn small"
+                aria-label={`Use ${theme() === "dark" ? "light" : "dark"} theme`}
+                title="Theme (T)"
+                onClick={toggleTheme}
+              >
+                {theme() === "dark" ? <IconSun size={16} /> : <IconMoon size={16} />}
+              </button>
             </span>
           </footer>
 

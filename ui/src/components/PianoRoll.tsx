@@ -24,6 +24,22 @@ const ROWS = `repeating-linear-gradient(${Array.from({ length: 12 }, (_, row) =>
   return `${black ? "var(--row-black)" : "transparent"} ${row * ROW_H}px ${(row + 1) * ROW_H}px`;
 }).join(", ")})`;
 
+/** The same octave as a strip of piano keys. Black keys are shorter, so white keys meet behind them. */
+const KEYS = (() => {
+  let svg = "";
+  for (let row = 0; row < 12; row++) {
+    const pitch = (TOP_PITCH - row) % 12;
+    const y = row * ROW_H;
+    if (BLACK_KEYS.includes(pitch)) {
+      svg += `<path d="M46 ${y + 8.5}H80" stroke="#8d8982"/><path d="M0 ${y + 1}h45a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H0z" fill="#1b1a18"/><path d="M0 ${y + 2.5}H44" stroke="#5a5751"/>`;
+    } else if (pitch === 0 || pitch === 5) {
+      svg += `<path d="M0 ${y + 15.5}H80" stroke="#8d8982"/>`;
+    }
+  }
+  const tile = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="${12 * ROW_H}">${svg}</svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(tile)}")`;
+})();
+
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
 export function PianoRoll(props: Props) {
@@ -127,7 +143,7 @@ export function PianoRoll(props: Props) {
       onPointerDown={addNote}
     >
       <div class="grid-lines" style={{ "--rows": ROWS }} />
-      <div class="keys">
+      <div class="keys piano" style={{ "--keys": KEYS }}>
         <For each={OCTAVES}>
           {(pitch) => <span style={{ top: `${(TOP_PITCH - pitch) * ROW_H}px` }}>{noteName(pitch)}</span>}
         </For>

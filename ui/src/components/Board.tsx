@@ -102,6 +102,7 @@ export function Board(props: Props) {
                 <footer>
                   <button
                     class="btn"
+                    classList={{ primary: v().draft === null }}
                     type="button"
                     aria-label={`${state() ? "Stop" : "Play"} ${name()}`}
                     aria-busy={state() === "loading"}

@@ -11,17 +11,14 @@ import {
   IconChevron,
   IconDownload,
   IconFolder,
-  IconKeyboard,
   IconLoop,
   IconMenu,
   IconMic,
-  IconMoon,
   IconPause,
   IconPlay,
   IconRedo,
   IconRewind,
   IconStop,
-  IconSun,
   IconUndo,
 } from "../icons";
 
@@ -29,15 +26,12 @@ interface Props {
   project: RiffProject;
   session: Session;
   player: Player;
-  theme: "dark" | "light";
   board: boolean;
   sidebarOpen: boolean;
-  onTheme: () => void;
   onBoard: () => void;
   onSidebar: () => void;
   onHum: () => void;
   onExport: () => void;
-  onKeys: () => void;
   onActivity: () => void;
 }
 
@@ -61,7 +55,6 @@ export function TopBar(props: Props) {
           <IconMenu size={18} />
         </button>
         <svg class="logo" viewBox="0 0 64 64" role="img" aria-label="riffbox">
-          <rect width="64" height="64" rx="14" fill="var(--brand)" />
           <path d="M17 26v12M27 16v32M37 22v20M47 28v8" stroke="var(--on-accent)" stroke-width="6" stroke-linecap="round" />
         </svg>
         <ProjectMenu session={s()} />
@@ -77,92 +70,98 @@ export function TopBar(props: Props) {
           }}
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         />
-        <div class="song-settings" role="group" aria-label="Song settings">
-          <NumberField
-            label="BPM"
-            min={30}
-            max={300}
-            decimals={2}
-            value={props.project.bpm}
-            onChange={(v) => s().commit((p) => (p.bpm = v))}
-          />
-          <NumberField
-            label="Bars"
-            min={1}
-            max={512}
-            value={props.project.bars}
-            onChange={(v) => s().commit((p) => (p.bars = v))}
-          />
-          <label class="setting">
-            Key
-            <input
-              class="key"
-              placeholder="none"
-              maxlength="40"
-              spellcheck={false}
-              value={props.project.key ?? ""}
-              onChange={(e) => {
-                const key = e.currentTarget.value.trim();
-                s().commit((p) => {
-                  if (key) p.key = key;
-                  else delete p.key;
-                });
-              }}
-            />
-          </label>
-        </div>
       </div>
 
-      <div class="transport" role="group" aria-label="Transport">
-        <button class="icon-btn" aria-label="Back to start" title="Back to start (Home)" onClick={() => props.player.seek(0)}>
-          <IconRewind size={16} />
-        </button>
-        <button
-          class="icon-btn play"
-          aria-label={active() ? "Pause" : "Play"}
-          title={`${active() ? "Pause" : "Play"} (Space)`}
-          onClick={() => props.player.toggle()}
-        >
-          {active() ? <IconPause size={18} /> : <IconPlay size={18} />}
-        </button>
-        <button class="icon-btn" aria-label="Stop" title="Stop" onClick={() => props.player.stop()}>
-          <IconStop size={16} />
-        </button>
-        <button
-          class="icon-btn"
-          aria-label="Loop song"
-          aria-pressed={props.player.looping()}
-          title="Loop (L)"
-          onClick={() => props.player.toggleLoop()}
-        >
-          <IconLoop size={16} />
-        </button>
-        <div class="time">
-          <strong title="Bar.beat">{position()}</strong>
-          <span>
-            {formatTime(seconds(beat()))} / {formatTime(seconds(props.project.bars * props.project.beatsPerBar))}
-          </span>
+      <div class="deck">
+        <div class="bank transport" role="group" aria-label="Transport">
+          <button class="key" aria-label="Back to start" title="Back to start (Home)" onClick={() => props.player.seek(0)}>
+            <IconRewind size={16} />
+          </button>
+          <button
+            class="key primary play"
+            aria-label={active() ? "Pause" : "Play"}
+            title={`${active() ? "Pause" : "Play"} (Space)`}
+            onClick={() => props.player.toggle()}
+          >
+            {active() ? <IconPause size={20} /> : <IconPlay size={20} />}
+          </button>
+          <button class="key" aria-label="Stop" title="Stop" onClick={() => props.player.stop()}>
+            <IconStop size={16} />
+          </button>
+          <button
+            class="key"
+            aria-label="Loop song"
+            aria-pressed={props.player.looping()}
+            title="Loop (L)"
+            onClick={() => props.player.toggleLoop()}
+          >
+            <IconLoop size={16} />
+          </button>
+        </div>
+        <div class="display">
+          <div class="time" classList={{ live: props.player.playing() }}>
+            <strong title="Bar.beat">{position()}</strong>
+            <span>
+              {formatTime(seconds(beat()))} / {formatTime(seconds(props.project.bars * props.project.beatsPerBar))}
+            </span>
+          </div>
+          <div class="song-settings" role="group" aria-label="Song settings">
+            <NumberField
+              label="BPM"
+              min={30}
+              max={300}
+              decimals={2}
+              value={props.project.bpm}
+              onChange={(v) => s().commit((p) => (p.bpm = v))}
+            />
+            <NumberField
+              label="Bars"
+              min={1}
+              max={512}
+              value={props.project.bars}
+              onChange={(v) => s().commit((p) => (p.bars = v))}
+            />
+            <label class="setting">
+              Key
+              <input
+                class="key-name"
+                placeholder="none"
+                maxlength="40"
+                spellcheck={false}
+                value={props.project.key ?? ""}
+                onChange={(e) => {
+                  const key = e.currentTarget.value.trim();
+                  s().commit((p) => {
+                    if (key) p.key = key;
+                    else delete p.key;
+                  });
+                }}
+              />
+            </label>
+          </div>
         </div>
       </div>
 
       <div class="topbar-actions">
-        <button class="icon-btn" aria-label="Undo" title={`Undo (${s().undoKey})`} disabled={!s().canUndo()} onClick={() => s().undo()}>
-          <IconUndo size={16} />
-        </button>
-        <button
-          class="icon-btn"
-          aria-label="Redo"
-          title={`Redo (Shift+${s().undoKey})`}
-          disabled={!s().canRedo()}
-          onClick={() => s().redo()}
-        >
-          <IconRedo size={16} />
-        </button>
-        <button class="btn ghost" aria-label="Drafts board" aria-pressed={props.board} title="Drafts board (B)" onClick={props.onBoard}>
+        <div class="bank" role="group" aria-label="History">
+          <button class="key" aria-label="Undo" title={`Undo (${s().undoKey})`} disabled={!s().canUndo()} onClick={() => s().undo()}>
+            <IconUndo size={16} />
+          </button>
+          <button
+            class="key"
+            aria-label="Redo"
+            title={`Redo (Shift+${s().undoKey})`}
+            disabled={!s().canRedo()}
+            onClick={() => s().redo()}
+          >
+            <IconRedo size={16} />
+          </button>
+        </div>
+        <button class="btn" aria-label="Drafts board" aria-pressed={props.board} title="Drafts board (B)" onClick={props.onBoard}>
           <IconBoard size={16} />
           <span class="wide-label">Board</span>
         </button>
-        <button class="btn ghost" aria-label="Hum a melody" title="Hum a melody (R)" onClick={props.onHum}>
+        <button class="btn" aria-label="Hum a melody" title="Hum a melody (R)" onClick={props.onHum}>
           <IconMic size={16} />
           <span class="wide-label">Hum</span>
         </button>
@@ -180,17 +179,6 @@ export function TopBar(props: Props) {
           <Show when={s().unread()}>
             <span class="unread" />
           </Show>
-        </button>
-        <button class="icon-btn only-wide" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={props.onKeys}>
-          <IconKeyboard size={16} />
-        </button>
-        <button
-          class="icon-btn"
-          aria-label={`Use ${props.theme === "dark" ? "light" : "dark"} theme`}
-          title="Theme (T)"
-          onClick={props.onTheme}
-        >
-          {props.theme === "dark" ? <IconSun size={16} /> : <IconMoon size={16} />}
         </button>
       </div>
     </header>
