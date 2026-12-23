@@ -49,6 +49,7 @@ export function decodeWav(bytes: Uint8Array): DecodedWav {
   if (dataStart < 0) throw new Error("WAV is missing its data chunk");
   const { audioFormat, channels, sampleRate, bitsPerSample } = fmt;
   const bytesPerSample = bitsPerSample / 8;
+  if (channels < 1 || sampleRate < 1) throw new Error("WAV has no channels or no sample rate");
   if (bytesPerSample < 1 || bytesPerSample !== Math.floor(bytesPerSample)) {
     throw new Error(`Unsupported bit depth: ${bitsPerSample}`);
   }

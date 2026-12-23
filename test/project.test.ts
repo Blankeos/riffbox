@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { renderFiles } from "../src/core/export.ts";
 import {
   acceptDraft,
   addTake,
   audioPath,
-  copyAudioIntoProject,
   createDraft,
   createSong,
   deleteDraft,
@@ -256,7 +256,7 @@ describe("takes and audio files", () => {
     expect(listDrafts(dir)[0]).toMatchObject({ name: "alt", tracks: 4, notes: 2 });
   });
 
-  test("importAudioTrack, storeAudioTake and copyAudioIntoProject copy WAVs into audio/", () => {
+  test("importAudioTrack and storeAudioTake copy WAVs into audio/", () => {
     const dir = newDir("audio-helpers");
     createSong(dir, normalizeProject({ name: "Audio Helpers", bpm: 120, bars: 1 }));
     const srcDir = newDir("audio-src");
@@ -282,9 +282,6 @@ describe("takes and audio files", () => {
     expect(a).toMatch(/^my-take-[0-9a-f]{6}\.wav$/);
     expect(b).toMatch(/^my-take-[0-9a-f]{6}\.wav$/);
     expect(a).not.toBe(b);
-    const copied = copyAudioIntoProject(dir, src, "Clip");
-    expect(copied).toMatch(/^clip-[0-9a-f]{6}\.wav$/);
-    expect(existsSync(join(dir, "audio", copied))).toBe(true);
 
     // Importing the same WAV twice keeps track names unique so name lookup stays unambiguous.
     const again = importAudioTrack(dir, src, { name: "Loop" });
@@ -292,8 +289,30 @@ describe("takes and audio files", () => {
     expect(again.trackId).not.toBe(imported.trackId);
 
     expect(() => importAudioTrack(dir, join(srcDir, "nope.wav"))).toThrow(/no such file|No file at/i);
-    expect(() => copyAudioIntoProject(dir, join(srcDir, "nope.wav"))).toThrow("No audio file at");
     expect(() => importAudioTrack(dir, src, { draft: "ghost" })).toThrow('Draft "ghost" does not exist');
+  });
+
+  test("stems of tracks whose names share a slug don't overwrite each other", () => {
+    const dir = newDir("stem-names");
+    const notes = [{ pitch: 60, start: 0, length: 1, velocity: 0.8 }];
+    const project = normalizeProject({
+      name: "Stems",
+      bars: 1,
+      tracks: ["Bass", "Bass!", "低音"].map((name) => ({ name, kind: "synth", instrument: "bass", notes })),
+    });
+    createSong(dir, project);
+    const { files } = renderFiles(dir, project, ["stems"], { sampleRate: 8000 });
+    expect(files.map((f) => f.name)).toEqual([
+      "stems/stems-bass.wav",
+      "stems/stems-bass-2.wav",
+      "stems/stems-t-3.wav",
+    ]);
+    for (const f of files) expect(existsSync(f.path)).toBe(true);
+  });
+
+  test("a file without ids loads the same way every time", () => {
+    const raw = { tracks: [{ kind: "synth", notes: [{ pitch: 60 }, { pitch: 62 }] }, { kind: "audio", clips: [{ audio: "a.wav" }] }] };
+    expect(normalizeProject(raw)).toEqual(normalizeProject(raw));
   });
 
   test("repeated takes with the same name get unique track names", () => {

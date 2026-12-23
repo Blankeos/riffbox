@@ -11,11 +11,8 @@ export interface PitchFrame {
 export interface PitchAnalysisOptions {
   /** Song tempo; used to turn seconds into beats. */
   bpm: number;
-  /** Beat position of the start of the audio (default 0). */
-  startBeat?: number;
   /** Quantize note starts/lengths to this many beats. 0 disables quantization. */
   quantize?: number;
-  maxNotes?: number;
 }
 
 function decimate(input: Float32Array, factor: number): Float32Array {
@@ -125,7 +122,6 @@ export function notesFromAudio(
   const frames = detectPitch(mono, sampleRate);
   const step = Math.max(0, opts.quantize ?? 0.25);
   const bpm = opts.bpm;
-  const startBeat = opts.startBeat ?? 0;
   const beatSec = 60 / bpm;
   const hopSec = frames.length > 1 ? frames[1].timeSec - frames[0].timeSec : 0.01;
 
@@ -213,8 +209,8 @@ export function notesFromAudio(
 
   const notes: Note[] = [];
   for (const seg of merged) {
-    const rawStart = startBeat + seg.start / beatSec;
-    const rawEnd = startBeat + seg.end / beatSec;
+    const rawStart = seg.start / beatSec;
+    const rawEnd = seg.end / beatSec;
     const rawLen = Math.max(0.05, rawEnd - rawStart);
     let start = rawStart;
     let length = rawLen;
@@ -233,7 +229,6 @@ export function notesFromAudio(
       length: Math.round(length * 1000) / 1000,
       velocity: Math.round(velocity * 100) / 100,
     });
-    if (opts.maxNotes && notes.length >= opts.maxNotes) break;
   }
   // Resolve overlaps after quantization by trimming earlier notes.
   notes.sort((a, b) => a.start - b.start);

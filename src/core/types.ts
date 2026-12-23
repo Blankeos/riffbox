@@ -145,11 +145,6 @@ export function noteName(midi: number): string {
   return `${NOTE_NAMES[((p % 12) + 12) % 12]}${octave}`;
 }
 
-/** Drum name for a drum pitch, falling back to the note name. */
-export function drumLabel(pitch: number): string {
-  return DRUM_VOICES.find((v) => v.pitch === pitch)?.name ?? noteName(pitch);
-}
-
 export function emptyProject(name = "Untitled song"): RiffProject {
   return {
     version: PROJECT_VERSION,
@@ -165,4 +160,51 @@ export function emptyProject(name = "Untitled song"): RiffProject {
 
 export function songLengthBeats(project: RiffProject): number {
   return Math.max(1, project.bars * project.beatsPerBar);
+}
+
+export function countNotes(project: RiffProject): number {
+  return project.tracks.reduce((sum, t) => sum + t.notes.length, 0);
+}
+
+/** Lowercase, dash-separated form used for file names. */
+export function slugify(text: string, fallback: string, max = 80): string {
+  const slug = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, max);
+  return slug.replace(/-+$/, "") || fallback;
+}
+
+/** Append " 2", " 3", … until the name is free, ignoring case. */
+export function uniqueTrackName(tracks: { name: string }[], desired: string): string {
+  const base = desired.trim().slice(0, 80) || "Track";
+  const taken = new Set(tracks.map((t) => t.name.toLowerCase()));
+  let name = base;
+  for (let n = 2; taken.has(name.toLowerCase()); n++) {
+    const suffix = ` ${n}`;
+    name = base.slice(0, 80 - suffix.length) + suffix;
+  }
+  return name;
+}
+
+/* Shapes shared by the local server and the studio. */
+
+export interface DraftInfo {
+  name: string;
+  title: string;
+  bpm: number;
+  tracks: number;
+  notes: number;
+  mtimeMs: number;
+}
+
+export interface ProjectInfo extends DraftInfo {
+  dir: string;
+  bars: number;
+}
+
+export interface ActivityEvent {
+  id: string;
+  time: number;
+  kind: "song" | "draft" | "audio" | "render" | "system";
+  text: string;
+  source: "studio" | "disk";
+  draft: string | null;
 }

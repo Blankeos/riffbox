@@ -1,4 +1,4 @@
-import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync, readdirSync, statSync, rmSync, copyFileSync } from "node:fs";
+import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync, readdirSync, statSync, rmSync } from "node:fs";
 import { join, resolve, basename } from "node:path";
 import { decodeWav, encodeWav, toMono } from "./wav.ts";
 import { notesFromAudio } from "./pitch.ts";
@@ -8,10 +8,14 @@ import {
   PROJECT_VERSION,
   TRACK_COLORS,
   clamp,
+  countNotes,
   emptyProject,
   newId,
+  slugify,
   songLengthBeats,
+  uniqueTrackName,
   type Clip,
+  type DraftInfo,
   type Note,
   type RiffProject,
   type Track,
@@ -55,13 +59,30 @@ function asNumber(v: unknown, fallback: number): number {
   return typeof v === "number" && Number.isFinite(v) ? v : fallback;
 }
 
-function normalizeNote(raw: any, fallbackColor: number): Note {
+/**
+ * Keep a unique id, or derive one from the position. Never random: the same file has to
+ * normalize the same way every time, or the studio would see changes that aren't there.
+ */
+function stableId(raw: unknown, prefix: string, index: number, used: Set<string>): string {
+  const base = typeof raw === "string" && raw ? raw : `${prefix}-${index + 1}`;
+  let id = base;
+  for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
+  used.add(id);
+  return id;
+}
+
+function normalizeNotes(raw: unknown): Note[] {
+  const ids = new Set<string>();
+  return Array.isArray(raw) ? raw.map((note, i) => normalizeNote(note, stableId(note?.id, "n", i, ids))) : [];
+}
+
+function normalizeNote(raw: any, id: string): Note {
   const pitch = Math.round(asNumber(raw?.pitch, 60));
   const start = Math.max(0, asNumber(raw?.start, 0));
   const length = Math.max(0.02, asNumber(raw?.length, 1));
   const velocity = clamp(asNumber(raw?.velocity, 0.8), 0.01, 1);
   return {
-    id: typeof raw?.id === "string" && raw.id ? raw.id : newId("n"),
+    id,
     pitch: clamp(pitch, 0, 127),
     start: Math.round(start * 1000) / 1000,
     length: Math.round(length * 1000) / 1000,
@@ -69,7 +90,7 @@ function normalizeNote(raw: any, fallbackColor: number): Note {
   };
 }
 
-/** Validate + normalize a project object (fills defaults, clamps ranges, makes ids). */
+/** Validate + normalize a project object (fills defaults, clamps ranges, adds missing ids). */
 export function normalizeProject(raw: any): RiffProject {
   if (!raw || typeof raw !== "object") throw new Error("Project must be a JSON object");
   const bpm = clamp(asNumber(raw.bpm, 110), 30, 300);
@@ -80,9 +101,7 @@ export function normalizeProject(raw: any): RiffProject {
   const usedIds = new Set<string>();
   const tracks: Track[] = rawTracks.map((tr: any, index: number) => {
     const kind: TrackKind = tr?.kind === "drums" || tr?.kind === "audio" ? tr.kind : "synth";
-    let id = typeof tr?.id === "string" && tr.id ? tr.id : newId("t");
-    while (usedIds.has(id)) id = newId("t");
-    usedIds.add(id);
+    const id = stableId(tr?.id, "t", index, usedIds);
     const track: Track = {
       id,
       name: typeof tr?.name === "string" && tr.name.trim() ? tr.name.trim().slice(0, 80) : `Track ${index + 1}`,
@@ -90,7 +109,7 @@ export function normalizeProject(raw: any): RiffProject {
       color: typeof tr?.color === "string" ? tr.color : TRACK_COLORS[index % TRACK_COLORS.length],
       volume: clamp(asNumber(tr?.volume, 1), 0, 1.5),
       pan: clamp(asNumber(tr?.pan, 0), -1, 1),
-      notes: Array.isArray(tr?.notes) ? tr.notes.map((n: any) => normalizeNote(n, index)) : [],
+      notes: normalizeNotes(tr?.notes),
     };
     if (tr?.mute === true) track.mute = true;
     if (tr?.solo === true) track.solo = true;
@@ -118,9 +137,10 @@ export function normalizeProject(raw: any): RiffProject {
       }
     }
     if (kind === "audio") {
+      const clipIds = new Set<string>();
       const clips: Clip[] = Array.isArray(tr?.clips)
-        ? tr.clips.map((c: any) => ({
-            id: typeof c?.id === "string" && c.id ? c.id : newId("c"),
+        ? tr.clips.map((c: any, i: number) => ({
+            id: stableId(c?.id, "c", i, clipIds),
             audio: basename(String(c?.audio ?? "")),
             start: Math.max(0, asNumber(c?.start, 0)),
             ...(c?.offset !== undefined ? { offset: Math.max(0, asNumber(c.offset, 0)) } : {}),
@@ -187,15 +207,6 @@ export function createSong(dir: string, project: RiffProject): string {
   return saveProject(dir, project);
 }
 
-export interface DraftInfo {
-  name: string;
-  title: string;
-  bpm: number;
-  tracks: number;
-  notes: number;
-  mtimeMs: number;
-}
-
 export function listDrafts(dir: string): DraftInfo[] {
   const ddir = join(dir, DRAFTS_DIR);
   if (!existsSync(ddir)) return [];
@@ -211,7 +222,7 @@ export function listDrafts(dir: string): DraftInfo[] {
         title: p.name,
         bpm: p.bpm,
         tracks: p.tracks.length,
-        notes: p.tracks.reduce((sum, t) => sum + t.notes.length, 0),
+        notes: countNotes(p),
         mtimeMs: stat.mtimeMs,
       });
     } catch {
@@ -250,24 +261,6 @@ export function assertUniqueTrackName(project: RiffProject, desired: string, exc
   }
 }
 
-/** Pick a unique track name, appending " 2", " 3", ... on case-insensitive collisions. */
-export function uniqueTrackName(project: RiffProject, desired: string, exceptId?: string): string {
-  const base = desired.trim().slice(0, 80) || "Track";
-  const taken = new Set(
-    project.tracks.filter((t) => t.id !== exceptId).map((t) => t.name.toLowerCase()),
-  );
-  if (!taken.has(base.toLowerCase())) return base;
-  let n = 2;
-  let suffix = ` ${n}`;
-  let candidate = `${base.slice(0, 80 - suffix.length)}${suffix}`;
-  while (taken.has(candidate.toLowerCase())) {
-    n++;
-    suffix = ` ${n}`;
-    candidate = `${base.slice(0, 80 - suffix.length)}${suffix}`;
-  }
-  return candidate;
-}
-
 export function findTrack(project: RiffProject, ref: string): Track {
   const exact = project.tracks.find((t) => t.id === ref);
   if (exact) return exact;
@@ -294,8 +287,7 @@ export function trackSummary(project: RiffProject): string {
 /** Copy audio bytes into the project's audio/ folder under a fresh safe name. */
 export function storeAudioTake(dir: string, bytes: Uint8Array, label = "take"): string {
   ensureSongDir(dir);
-  const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24) || "take";
-  const file = `${slug}-${newId().slice(0, 6)}.wav`;
+  const file = `${slugify(label, "take", 24)}-${newId().slice(0, 6)}.wav`;
   writeFileSync(audioPath(dir, file), bytes);
   return file;
 }
@@ -326,7 +318,7 @@ export interface TakeResult {
 export function addTake(
   dir: string,
   wavBytes: Uint8Array,
-  opts: { draft?: string | null; name?: string; quantize?: number; insert?: boolean } = {},
+  opts: { draft?: string | null; name?: string; quantize?: number } = {},
 ): TakeResult {
   const project = loadProject(dir, opts.draft);
   const wav = decodeWav(wavBytes);
@@ -346,7 +338,7 @@ export function addTake(
   const colorA = TRACK_COLORS[project.tracks.length % TRACK_COLORS.length];
   const audioTrack: Track = {
     id: newId("t"),
-    name: uniqueTrackName(project, `${base} take`),
+    name: uniqueTrackName(project.tracks, `${base} take`),
     kind: "audio",
     color: "#82C9F2",
     volume: 1,
@@ -356,10 +348,7 @@ export function addTake(
   };
   const melodyTrack: Track = {
     id: newId("t"),
-    name: uniqueTrackName(
-      { ...project, tracks: [...project.tracks, { ...audioTrack, id: "__pending_take" }] },
-      `${base} melody`,
-    ),
+    name: uniqueTrackName([...project.tracks, audioTrack], `${base} melody`),
     kind: "synth",
     instrument: "keys",
     color: colorA,
@@ -367,10 +356,8 @@ export function addTake(
     pan: 0,
     notes,
   };
-  if (opts.insert !== false) {
-    project.tracks.push(audioTrack, melodyTrack);
-    saveProject(dir, project, opts.draft);
-  }
+  project.tracks.push(audioTrack, melodyTrack);
+  saveProject(dir, project, opts.draft);
   return {
     audioFile: file,
     durationSec: Math.round(durationSec * 1000) / 1000,
@@ -379,12 +366,6 @@ export function addTake(
     melodyTrackId: melodyTrack.id,
     project,
   };
-}
-
-export function copyAudioIntoProject(dir: string, sourcePath: string, label = "audio"): string {
-  if (!existsSync(sourcePath)) throw new Error(`No audio file at ${sourcePath}`);
-  const bytes = new Uint8Array(readFileSync(sourcePath));
-  return storeAudioTake(dir, bytes, label);
 }
 
 export function freshProject(opts: { name?: string; bpm?: number; bars?: number } = {}): RiffProject {
@@ -417,26 +398,32 @@ export function freshProject(opts: { name?: string; bpm?: number; bars?: number 
   return p;
 }
 
-/** Import a recorded/created WAV file as a take (for CLI/MCP convenience). */
-export function addTakeFromFile(
-  dir: string,
-  filePath: string,
-  opts: { draft?: string | null; name?: string; quantize?: number; insert?: boolean } = {},
-): TakeResult {
-  if (!existsSync(filePath)) throw new Error(`No file at ${filePath}`);
-  return addTake(dir, new Uint8Array(readFileSync(filePath)), opts);
+/** Read a user-supplied file, with a readable error when it isn't there. */
+export function readInputFile(path: string): Uint8Array {
+  if (!existsSync(path)) throw new Error(`No file at ${path}`);
+  return new Uint8Array(readFileSync(path));
 }
 
-/** Move/convert an audio file without pitch analysis, as a plain audio track clip. */
+/** Loader for clip audio inside one song folder; missing or invalid names yield null. */
+export function audioLoader(dir: string): (name: string) => Uint8Array | null {
+  return (name) => {
+    try {
+      return new Uint8Array(readFileSync(audioPath(dir, name)));
+    } catch {
+      return null;
+    }
+  };
+}
+
+/** Add a WAV as a plain audio track, without pitch analysis. */
 export function importAudioTrack(dir: string, filePath: string, opts: { draft?: string | null; name?: string } = {}): { trackId: string; file: string } {
   const project = loadProject(dir, opts.draft);
-  if (!existsSync(filePath)) throw new Error(`No file at ${filePath}`);
-  const wav = decodeWav(new Uint8Array(readFileSync(filePath)));
-  const mono = toMono(wav, 44100);
-  const durBeats = (mono.length / 44100) * (project.bpm / 60);
+  const bytes = readInputFile(filePath);
+  const wav = decodeWav(bytes);
+  const durBeats = (wav.channels[0].length / wav.sampleRate) * (project.bpm / 60);
   const label = opts.name ?? basename(filePath).replace(/\.[^.]+$/, "");
-  const name = uniqueTrackName(project, label);
-  const file = copyAudioIntoProject(dir, filePath, label);
+  const name = uniqueTrackName(project.tracks, label);
+  const file = storeAudioTake(dir, bytes, label);
   const track: Track = {
     id: newId("t"),
     name,
@@ -451,5 +438,3 @@ export function importAudioTrack(dir: string, filePath: string, opts: { draft?: 
   saveProject(dir, project, opts.draft);
   return { trackId: track.id, file };
 }
-
-export { copyFileSync };

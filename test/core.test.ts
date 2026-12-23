@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import {
   clamp,
   DRUM_VOICES,
-  drumLabel,
   emptyProject,
   noteName,
   parsePitch,
@@ -15,7 +14,7 @@ import {
 import { buildSampleProject } from "../src/core/sample.ts";
 import { normalizeProject } from "../src/core/project.ts";
 import { renderProject } from "../src/core/render.ts";
-import { projectToMidi } from "../src/core/midi.ts";
+import { midiToTracks, projectToMidi } from "../src/core/midi.ts";
 import { decodeWav, encodeWav } from "../src/core/wav.ts";
 
 function peak(a: Float32Array): number {
@@ -140,7 +139,7 @@ describe("types & note helpers", () => {
     }
   });
 
-  test("noteName, clamp, drumLabel and songLengthBeats behave as documented", () => {
+  test("noteName, clamp and songLengthBeats behave as documented", () => {
     expect(noteName(60)).toBe("C4");
     expect(noteName(61)).toBe("C#4");
     expect(noteName(69)).toBe("A4");
@@ -152,12 +151,6 @@ describe("types & note helpers", () => {
     expect(clamp(-5, 0, 1)).toBe(0);
     expect(clamp(0.5, 0, 1)).toBe(0.5);
 
-    expect(drumLabel(36)).toBe("Kick");
-    expect(drumLabel(38)).toBe("Snare");
-    expect(drumLabel(42)).toBe("Closed hat");
-    expect(drumLabel(49)).toBe("Crash");
-    expect(drumLabel(60)).toBe("C4");
-    expect(drumLabel(61)).toBe("C#4");
     expect(new Set(DRUM_VOICES.map((v) => v.pitch)).size).toBe(DRUM_VOICES.length);
     expect(TRACK_COLORS).toHaveLength(10);
 
@@ -308,8 +301,7 @@ describe("normalizeProject", () => {
     expect(first.notes[0]).toEqual({ id: "n1", pitch: 127, start: 0, length: 0.02, velocity: 1 });
     expect(first.notes[1]).toEqual({ id: "n2", pitch: 0, start: 1.235, length: 0.5, velocity: 0.123 });
 
-    expect(second.id).not.toBe("dup");
-    expect(second.id).toMatch(/^t-[0-9a-f]{8}$/);
+    expect(second.id).toBe("dup-2");
     expect(second.instrument).toBe("studio");
     expect(second.notes.every((n) => n.id.startsWith("n-"))).toBe(true);
     // Stray drum pitches snap to the nearest kit voice: 60 -> 51 (ride), 41 -> 42 (hat).
@@ -319,7 +311,7 @@ describe("normalizeProject", () => {
     expect(audio.notes).toEqual([]);
     expect(audio.clips).toHaveLength(2);
     expect(audio.clips![0]).toMatchObject({ audio: "x.wav", start: 0, offset: 0, length: 0.01, gain: 2 });
-    expect(audio.clips![0].id).toMatch(/^c-[0-9a-f]{8}$/);
+    expect(audio.clips![0].id).toBe("c-1");
     expect(audio.clips![1]).toMatchObject({
       audio: "ok.wav",
       start: 1,
@@ -328,7 +320,7 @@ describe("normalizeProject", () => {
       gain: 0.25,
       name: "Clip",
     });
-    expect(audio.clips![1].id).toMatch(/^c-[0-9a-f]{8}$/);
+    expect(audio.clips![1].id).toBe("c-2");
   });
 });
 
@@ -481,12 +473,12 @@ describe("renderProject", () => {
     expect(r.stems.missing.left.length).toBe(0);
     expect(r.stems.a.left.length).toBe(r.left.length);
     // The mix is still exactly the sum of the audible tracks.
-    expect(maxDiff(r.left, renderProject(tiny, { master: false }).left)).toBeLessThan(1e-6);
+    expect(maxDiff(r.left, renderProject(tiny).left)).toBeLessThan(1e-6);
   });
 
   test("stems sum back to the mix and master volume scales the mix only", () => {
     const tiny = tinyProject();
-    const mix = renderProject(tiny, { master: false });
+    const mix = renderProject(tiny);
     const { a, b } = mix.stems;
     expect(a.left.length).toBe(mix.left.length);
     expect(b.left.length).toBe(mix.left.length);
@@ -503,7 +495,7 @@ describe("renderProject", () => {
     }
     expect(worst).toBeLessThan(1e-6);
 
-    const quiet = renderProject({ ...tiny, master: { volume: 0.5, space: 0 } }, { master: false });
+    const quiet = renderProject({ ...tiny, master: { volume: 0.5, space: 0 } });
     expect(maxDiff(quiet.stems.a.left, a.left)).toBe(0); // stems are pre-master
     let gainError = 0;
     for (let i = 0; i < mix.left.length; i++) {
@@ -615,7 +607,6 @@ describe("renderProject", () => {
 
     const dry = renderProject(dryProject);
     const wet = renderProject(wetProject);
-    const bypassed = renderProject(wetProject, { master: false });
     const from = 44100; // the dry note (0.125 s + 0.28 s release) is long over by 1 s
     const to = 88200;
 
@@ -626,7 +617,6 @@ describe("renderProject", () => {
     expect(maxDiff(wet.left, dry.left)).toBeGreaterThan(0.001);
     // The panned dry signal means the ping-pong echo tail differs between channels.
     expect(maxDiff(wet.left.subarray(from, to), wet.right.subarray(from, to))).toBeGreaterThan(1e-4);
-    expect(maxDiff(bypassed.left, dry.left)).toBe(0);
     // Before the first echo arrives (0.75 beat = 0.375 s), the dry transient is untouched.
     expect(wet.left[1000]).toBe(dry.left[1000]);
   });
@@ -724,5 +714,12 @@ describe("projectToMidi", () => {
     expect(pos).toBe(bytes.length);
     // One MTrk chunk per declared track (conductor + each non-empty track).
     expect(countBytes(bytes, [0x4d, 0x54, 0x72, 0x6b])).toBe(declaredTracks);
+  });
+
+  test("more than 15 melodic tracks reuse channels but never the drum channel", () => {
+    const notes = [{ pitch: 60, start: 0, length: 1, velocity: 0.8 }];
+    const tracks = Array.from({ length: 20 }, (_, i) => ({ name: `T${i}`, kind: "synth", instrument: "keys", notes }));
+    const back = midiToTracks(projectToMidi(normalizeProject({ tracks })));
+    expect(back.tracks.map((t) => [t.name, t.kind, t.notes.length])).toEqual(tracks.map((t) => [t.name, "synth", 1]));
   });
 });

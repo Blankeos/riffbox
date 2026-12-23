@@ -37,7 +37,7 @@
     "build:ui": "bun run --cwd ui build",
     "build": "bun run build:ui",
     "test": "bun test",
-    "typecheck": "bun run --cwd ui typecheck && bun run scripts/typecheck.ts",
+    "typecheck": "bun run --cwd ui typecheck && tsc --noEmit",
     "check": "bun run typecheck && bun test",
     "sample": "bun run scripts/make-sample.ts"
   },

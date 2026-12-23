@@ -1,4 +1,4 @@
-import { newId, type Note, type RiffProject, type Track } from "./types.ts";
+import { TRACK_COLORS, newId, type Note, type RiffProject, type Track } from "./types.ts";
 
 function vlq(value: number): number[] {
   let v = Math.max(0, Math.floor(value));
@@ -34,7 +34,7 @@ interface TimedEvent {
 }
 
 /** Build a Standard MIDI File (format 1, 480 ticks per beat). */
-export function projectToMidi(project: RiffProject, beatsPerBar = project.beatsPerBar || 4): Uint8Array {
+export function projectToMidi(project: RiffProject): Uint8Array {
   const ppq = 480;
   const tracks: number[][] = [];
 
@@ -43,18 +43,19 @@ export function projectToMidi(project: RiffProject, beatsPerBar = project.beatsP
   const conductor: number[] = [];
   conductor.push(...vlq(0), ...meta(0x03, str(project.name)));
   conductor.push(...vlq(0), ...meta(0x51, [(tempo >>> 16) & 0xff, (tempo >>> 8) & 0xff, tempo & 0xff]));
-  conductor.push(...vlq(0), ...meta(0x58, [beatsPerBar, 2, 24, 8]));
+  conductor.push(...vlq(0), ...meta(0x58, [project.beatsPerBar, 2, 24, 8]));
   conductor.push(...vlq(0), ...meta(0x2f, []));
   tracks.push([0x4d, 0x54, 0x72, 0x6b, ...u32(conductor.length), ...conductor]);
 
   let melodicChannel = 0;
   for (const track of project.tracks) {
     if (track.kind === "audio") continue;
-    if (!track.notes || track.notes.length === 0) continue;
+    if (track.notes.length === 0) continue;
     const isDrum = track.kind === "drums";
-    let channel = isDrum ? 9 : melodicChannel;
+    const channel = isDrum ? 9 : melodicChannel;
     if (!isDrum) {
-      melodicChannel++;
+      // 15 melodic channels (10 is drums); a 16th track wraps around and shares channel 1.
+      melodicChannel = (melodicChannel + 1) % 16;
       if (melodicChannel === 9) melodicChannel = 10;
     }
     const events: TimedEvent[] = [];
@@ -142,8 +143,7 @@ function instrumentForProgram(program: number): string {
  * Parse a Standard MIDI File (format 0/1) into riffbox tracks.
  * Tempo from the first tempo meta event sets `bpm`; drum channel 10 stays drums.
  */
-export function midiToTracks(input: Uint8Array): MidiImport {
-  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input as ArrayBuffer);
+export function midiToTracks(bytes: Uint8Array): MidiImport {
   const tag = (p: number) => String.fromCharCode(bytes[p], bytes[p + 1], bytes[p + 2], bytes[p + 3]);
   if (bytes.length < 14 || tag(0) !== "MThd") throw new Error("Not a Standard MIDI File");
   const headerLen = readU32(bytes, 4);
@@ -154,7 +154,6 @@ export function midiToTracks(input: Uint8Array): MidiImport {
   let pos = 8 + headerLen;
   let bpm: number | null = null;
   const outTracks: Track[] = [];
-  let colorIndex = 0;
 
   for (let t = 0; t < ntrks && pos + 8 <= bytes.length; t++) {
     if (tag(pos) !== "MTrk") break;
@@ -168,10 +167,6 @@ export function midiToTracks(input: Uint8Array): MidiImport {
     const notesByChannel = new Map<number, Note[]>();
     const active = new Map<string, { start: number; pitch: number; vel: number }>();
     let tempo = 0;
-
-    const consume = (n: number) => {
-      p += n;
-    };
 
     while (p < end) {
       const delta = readVlq(bytes, p);
@@ -235,7 +230,6 @@ export function midiToTracks(input: Uint8Array): MidiImport {
           notesByChannel.set(ch, list);
         }
       }
-      // Ignore aftertouch, pitch bend, control change, program already handled.
     }
 
     if (tempo && bpm === null) bpm = Math.round((60_000_000 / tempo) * 100) / 100;
@@ -253,7 +247,7 @@ export function midiToTracks(input: Uint8Array): MidiImport {
         name: cleanName,
         kind: isDrums ? "drums" : "synth",
         instrument: isDrums ? "studio" : instrumentForProgram(programs.get(ch) ?? 0),
-        color: ["#EFD873", "#79DDB1", "#82C9F2", "#F29BB8", "#B6A4F7", "#F5AE7D"][colorIndex++ % 6],
+        color: TRACK_COLORS[outTracks.length % TRACK_COLORS.length],
         volume: 1,
         pan: 0,
         notes,

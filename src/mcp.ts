@@ -1,32 +1,33 @@
 /** Minimal MCP (Model Context Protocol) server over stdio — no SDK dependency. */
-import { readFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { addTrack, analyzeWavFile, importMidi, notesFromInput, trackBrief, updateTrack } from "./core/edit.ts";
+import { analyzeProject, analyzeWavBytes } from "./core/earshot.ts";
+import { parseRenderModes, renderFiles } from "./core/export.ts";
+import { SYNTH_PRESETS } from "./core/instruments.ts";
 import {
   acceptDraft,
-  addTakeFromFile,
-  assertUniqueTrackName,
+  addTake,
+  audioLoader,
   createDraft,
   deleteDraft,
   findTrack,
   listDrafts,
   loadProject,
   normalizeProject,
+  readInputFile,
   saveProject,
   songDir,
-  audioPath,
-  uniqueTrackName,
 } from "./core/project.ts";
-import { renderProject } from "./core/render.ts";
-import { encodeWav, decodeWav, toMono } from "./core/wav.ts";
-import { notesFromAudio } from "./core/pitch.ts";
-import { midiToTracks, projectToMidi } from "./core/midi.ts";
-import { analyzeProject, analyzeWavBytes } from "./core/earshot.ts";
-import { noteName, newId, parsePitch, TRACK_COLORS, type Note, type Track } from "./core/types.ts";
+import { DRUM_VOICES, type RiffProject, type Track } from "./core/types.ts";
+import { VERSION } from "./version.ts";
 
 const PROTOCOL_VERSION = "2024-11-05";
 
 type Json = Record<string, any>;
+
+const PRESET_IDS = SYNTH_PRESETS.map((p) => p.id);
+const DRUM_MAP = DRUM_VOICES.map((v) => `${v.pitch} ${v.name.toLowerCase()}`).join(", ");
 
 function toolDefs() {
   const draftProp = { type: "string", description: "Draft name (omit to edit song.json)" };
@@ -62,7 +63,7 @@ function toolDefs() {
     },
     {
       name: "riffbox_add_track",
-      description: "Add a track. kind: synth (instruments: keys, bass, lead, pad, pluck, bell, strings), drums (kit: studio), or audio.",
+      description: `Add a track. kind: synth (instruments: ${PRESET_IDS.join(", ")}), drums (kit: studio), or audio.`,
       inputSchema: {
         type: "object",
         properties: {
@@ -90,6 +91,7 @@ function toolDefs() {
           pan: { type: "number" },
           mute: { type: "boolean" },
           solo: { type: "boolean" },
+          color: { type: "string" },
           draft: draftProp,
         },
         required: ["track"],
@@ -103,7 +105,7 @@ function toolDefs() {
     {
       name: "riffbox_add_notes",
       description:
-        "Append notes to a track. pitch is a MIDI number or name like C4/F#3 (drums use kit pitches: 36 kick, 38 snare, 39 clap, 37 rim, 42 hat, 46 open hat, 45/47/50 toms, 49 crash, 51 ride). Times are in beats.",
+        `Append notes to a track. pitch is a MIDI number or name like C4/F#3 (drums use kit pitches: ${DRUM_MAP}). Times are in beats.`,
       inputSchema: {
         type: "object",
         properties: {
@@ -195,7 +197,7 @@ function toolDefs() {
     {
       name: "riffbox_earshot",
       description:
-        "Listen and critique: analyze the rendered song/draft (or a local WAV file) for loudness (LUFS), peaks/clipping, stereo balance, frequency bands, key/tempo estimates, loop seams, stem balance and a checklist of fixes.",
+        "Measure the rendered song/draft (or a local WAV file): loudness (LUFS), peaks, stereo, frequency bands, key/tempo estimates, loop seam and per-track levels, with a checklist of fixes.",
       inputSchema: {
         type: "object",
         properties: {
@@ -213,257 +215,137 @@ function toolDefs() {
   ];
 }
 
-function noteFromInput(raw: any): Note {
-  const pitch =
-    typeof raw?.pitch === "string" ? parsePitch(raw.pitch) : parsePitch(Number(raw?.pitch));
-  if (pitch === null) throw new Error(`Invalid pitch: ${JSON.stringify(raw?.pitch)}`);
-  const start = Number(raw.start ?? 0);
-  const length = Number(raw.length ?? 1);
-  const velocity = Number(raw.velocity ?? 0.8);
-  if (!Number.isFinite(start) || start < 0) throw new Error("start must be a non-negative beat");
-  if (!Number.isFinite(length) || length <= 0) throw new Error("length must be a positive number of beats");
-  return {
-    id: newId("n"),
-    pitch,
-    start,
-    length,
-    velocity: Math.max(0.01, Math.min(1, Number.isFinite(velocity) ? velocity : 0.8)),
-  };
-}
-
-function renderFiles(dir: string, draft: string | null, mode: string): { files: { kind: string; path: string }[]; warnings?: string[] } {
-  if (!["mix", "stems", "midi", "all"].includes(mode)) {
-    throw new Error("mode must be mix, stems, midi or all");
-  }
-  const project = loadProject(dir, draft);
-  const modes = mode === "all" ? ["mix", "stems", "midi"] : [mode];
-  const slug = project.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "song";
-  const rendersDir = join(dir, "renders");
-  mkdirSync(rendersDir, { recursive: true });
-  const files: { kind: string; path: string }[] = [];
-  const warnings: string[] = [];
-  const loadAudio = (name: string) => {
-    try {
-      const p = audioPath(dir, name);
-      return existsSync(p) ? new Uint8Array(readFileSync(p)) : null;
-    } catch {
-      return null;
-    }
-  };
-  if (modes.includes("mix") || modes.includes("stems")) {
-    const audio = renderProject(project, { loadAudio });
-    warnings.push(...audio.warnings);
-    if (modes.includes("mix")) {
-      const out = join(rendersDir, `${slug}-mix.wav`);
-      writeFileSync(out, encodeWav([audio.left, audio.right], audio.sampleRate));
-      files.push({ kind: "mix", path: out });
-    }
-    if (modes.includes("stems")) {
-      const stemsDir = join(rendersDir, "stems");
-      mkdirSync(stemsDir, { recursive: true });
-      for (const track of project.tracks) {
-        const stem = audio.stems[track.id];
-        if (!stem || stem.left.length === 0) continue;
-        const tslug = track.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || track.id;
-        const out = join(stemsDir, `${slug}-${tslug}.wav`);
-        writeFileSync(out, encodeWav([stem.left, stem.right], audio.sampleRate));
-        files.push({ kind: "stem", path: out });
-      }
-    }
-  }
-  if (modes.includes("midi")) {
-    const out = join(rendersDir, `${slug}.mid`);
-    writeFileSync(out, projectToMidi(project));
-    files.push({ kind: "midi", path: out });
-  }
-  return { files, ...(warnings.length ? { warnings } : {}) };
-}
-
 function requireString(args: Json, key: string): string {
   if (typeof args[key] !== "string" || !args[key].trim()) throw new Error(`${key} is required`);
   return args[key];
 }
 
-function requireNotes(args: Json): Note[] {
-  if (!Array.isArray(args.notes)) throw new Error("notes must be an array of {pitch, start, length, velocity}");
-  return args.notes.map(noteFromInput);
+function optionalNumber(v: unknown): number | undefined {
+  return typeof v === "number" ? v : undefined;
 }
 
-async function callTool(dir: string, name: string, args: Json): Promise<string> {
+function optionalString(v: unknown): string | undefined {
+  return typeof v === "string" ? v : undefined;
+}
+
+function trackFields(args: Json) {
+  return {
+    name: optionalString(args.name),
+    instrument: optionalString(args.instrument),
+    volume: optionalNumber(args.volume),
+    pan: optionalNumber(args.pan),
+    color: optionalString(args.color),
+    mute: typeof args.mute === "boolean" ? args.mute : undefined,
+    solo: typeof args.solo === "boolean" ? args.solo : undefined,
+  };
+}
+
+function callTool(dir: string, name: string, args: Json): string {
   const draft = typeof args.draft === "string" && args.draft !== "main" ? args.draft : null;
+  const quantize = optionalNumber(args.quantize) ?? 0.25;
+  const text = (value: unknown) => JSON.stringify(value, null, 2);
+  /** Load the target song, edit it, save it normalized, and return the saved copy. */
+  const edit = <T>(fn: (project: RiffProject) => T): { saved: RiffProject; result: T } => {
+    const project = loadProject(dir, draft);
+    const result = fn(project);
+    const saved = normalizeProject(project);
+    saveProject(dir, saved, draft);
+    return { saved, result };
+  };
+  const editTrack = (fn: (track: Track, project: RiffProject) => void) =>
+    edit((project) => {
+      const track = findTrack(project, requireString(args, "track"));
+      fn(track, project);
+      return track;
+    });
   switch (name) {
-    case "riffbox_show": {
-      return JSON.stringify(loadProject(dir, draft), null, 2);
-    }
-    case "riffbox_list_drafts": {
-      return JSON.stringify(listDrafts(dir), null, 2);
-    }
-    case "riffbox_create_draft": {
-      return JSON.stringify(createDraft(dir, requireString(args, "name"), args.from ?? "main"), null, 2);
-    }
-    case "riffbox_accept_draft": {
-      const draftName = requireString(args, "name");
-      acceptDraft(dir, draftName);
-      return `Accepted draft "${draftName}" into song.json`;
-    }
-    case "riffbox_delete_draft": {
-      const draftName = requireString(args, "name");
-      deleteDraft(dir, draftName);
-      return `Deleted draft "${draftName}"`;
-    }
+    case "riffbox_show":
+      return text(loadProject(dir, draft));
+    case "riffbox_list_drafts":
+      return text(listDrafts(dir));
+    case "riffbox_create_draft":
+      return text(createDraft(dir, requireString(args, "name"), args.from ?? "main"));
+    case "riffbox_accept_draft":
+      acceptDraft(dir, requireString(args, "name"));
+      return `Accepted draft "${args.name}" into song.json`;
+    case "riffbox_delete_draft":
+      deleteDraft(dir, requireString(args, "name"));
+      return `Deleted draft "${args.name}"`;
     case "riffbox_add_track": {
-      const project = loadProject(dir, draft);
-      const kind = args.kind;
-      if (!["synth", "drums", "audio"].includes(kind)) throw new Error("kind must be synth, drums or audio");
-      const trackName = requireString(args, "name").trim().slice(0, 80);
-      assertUniqueTrackName(project, trackName);
-      const track: Track = {
-        id: newId("t"),
-        name: trackName,
-        kind,
-        color: args.color ?? TRACK_COLORS[project.tracks.length % TRACK_COLORS.length],
-        volume: typeof args.volume === "number" ? args.volume : 1,
-        pan: typeof args.pan === "number" ? args.pan : 0,
-        notes: [],
-        ...(kind === "synth" ? { instrument: args.instrument ?? "keys" } : {}),
-        ...(kind === "drums" ? { instrument: args.instrument ?? "studio" } : {}),
-        ...(kind === "audio" ? { clips: [] } : {}),
-      };
-      project.tracks.push(track);
-      const saved = normalizeProject(project);
-      saveProject(dir, saved, draft);
-      return JSON.stringify(findTrack(saved, track.id), null, 2);
+      const { saved, result } = edit((project) =>
+        addTrack(project, String(args.kind), { ...trackFields(args), name: requireString(args, "name") }),
+      );
+      return text(findTrack(saved, result.id));
     }
     case "riffbox_set_track": {
-      const project = loadProject(dir, draft);
-      const track = findTrack(project, requireString(args, "track"));
-      if (typeof args.name === "string") {
-        const nextName = args.name.trim().slice(0, 80) || track.name;
-        assertUniqueTrackName(project, nextName, track.id);
-        track.name = nextName;
-      }
-      if (typeof args.instrument === "string") track.instrument = args.instrument;
-      if (typeof args.volume === "number") track.volume = args.volume;
-      if (typeof args.pan === "number") track.pan = args.pan;
-      if (typeof args.mute === "boolean") track.mute = args.mute || undefined;
-      if (typeof args.solo === "boolean") track.solo = args.solo || undefined;
-      const saved = normalizeProject(project);
-      saveProject(dir, saved, draft);
-      return JSON.stringify(findTrack(saved, track.id), null, 2);
+      const { saved, result } = editTrack((track, project) => updateTrack(project, track, trackFields(args)));
+      return text(findTrack(saved, result.id));
     }
     case "riffbox_remove_track": {
-      const project = loadProject(dir, draft);
-      const track = findTrack(project, requireString(args, "track"));
-      project.tracks = project.tracks.filter((t) => t.id !== track.id);
-      saveProject(dir, project, draft);
-      return `Removed track "${track.name}" (${track.id})`;
+      const { result } = editTrack((track, project) => {
+        project.tracks = project.tracks.filter((t) => t !== track);
+      });
+      return `Removed track "${result.name}" (${result.id})`;
     }
     case "riffbox_add_notes": {
-      const project = loadProject(dir, draft);
-      const track = findTrack(project, requireString(args, "track"));
-      const notes = requireNotes(args);
-      track.notes.push(...notes);
-      saveProject(dir, project, draft);
-      return `Added ${notes.length} note(s) to "${track.name}".`;
+      const notes = notesFromInput(args.notes);
+      const { result } = editTrack((track) => track.notes.push(...notes));
+      return `Added ${notes.length} note(s) to "${result.name}".`;
     }
     case "riffbox_set_notes": {
-      const project = loadProject(dir, draft);
-      const track = findTrack(project, requireString(args, "track"));
-      track.notes = requireNotes(args);
-      saveProject(dir, project, draft);
-      return `Set ${track.notes.length} note(s) on "${track.name}".`;
+      const notes = notesFromInput(args.notes);
+      const { result } = editTrack((track) => {
+        track.notes = notes;
+      });
+      return `Set ${notes.length} note(s) on "${result.name}".`;
     }
     case "riffbox_clear_notes": {
-      const project = loadProject(dir, draft);
-      const track = findTrack(project, requireString(args, "track"));
-      track.notes = [];
-      saveProject(dir, project, draft);
-      return `Cleared notes on "${track.name}".`;
+      const { result } = editTrack((track) => {
+        track.notes = [];
+      });
+      return `Cleared notes on "${result.name}".`;
     }
     case "riffbox_render": {
-      const files = renderFiles(dir, draft, String(args.mode ?? "mix"));
-      return JSON.stringify(files, null, 2);
+      const { files, warnings } = renderFiles(dir, loadProject(dir, draft), parseRenderModes([String(args.mode ?? "mix")]));
+      return text({ files: files.map(({ kind, path }) => ({ kind, path })), ...(warnings.length ? { warnings } : {}) });
     }
     case "riffbox_analyze_audio": {
-      const project = loadProject(dir, draft);
-      const file = requireString(args, "file");
-      const path = resolve(file);
-      if (!existsSync(path)) throw new Error(`No file at ${path}`);
-      const wav = decodeWav(new Uint8Array(readFileSync(path)));
-      const mono = toMono(wav, 44100);
-      const bpm = typeof args.bpm === "number" ? args.bpm : project.bpm;
-      const { notes } = notesFromAudio(mono, 44100, { bpm, quantize: typeof args.quantize === "number" ? args.quantize : 0.25 });
-      return JSON.stringify({ bpm, durationSec: mono.length / 44100, notes }, null, 2);
+      const path = resolve(requireString(args, "file"));
+      const bpm = optionalNumber(args.bpm) ?? loadProject(dir, draft).bpm;
+      const { durationSec, notes } = analyzeWavFile(path, { bpm, quantize });
+      return text({ bpm, durationSec, notes });
     }
     case "riffbox_add_take": {
-      const res = addTakeFromFile(dir, resolve(String(args.file)), {
+      const { project: _project, ...take } = addTake(dir, readInputFile(resolve(requireString(args, "file"))), {
         draft,
-        name: args.name ?? "Voice",
-        quantize: typeof args.quantize === "number" ? args.quantize : 0.25,
+        name: optionalString(args.name) ?? "Voice",
+        quantize,
       });
-      return JSON.stringify(
-        { audioFile: res.audioFile, durationSec: res.durationSec, notes: res.notes, audioTrackId: res.audioTrackId, melodyTrackId: res.melodyTrackId },
-        null,
-        2,
-      );
+      return text(take);
     }
     case "riffbox_import_midi": {
-      const path = resolve(String(args.file));
-      if (!existsSync(path)) throw new Error(`No file at ${path}`);
-      const parsed = midiToTracks(new Uint8Array(readFileSync(path)));
-      if (parsed.tracks.length === 0) throw new Error("No notes found in that MIDI file");
-      const project = loadProject(dir, draft);
-      for (const tr of parsed.tracks) {
-        tr.name = uniqueTrackName(project, tr.name);
-        project.tracks.push(tr);
-      }
-      if (parsed.bpm !== null && !args.keepTempo) project.bpm = parsed.bpm;
-      const saved = normalizeProject(project);
-      saveProject(dir, saved, draft);
-      return JSON.stringify(
-        {
-          ok: true,
-          bpm: saved.bpm,
-          tracks: parsed.tracks.map((t) => ({ id: t.id, name: t.name, kind: t.kind, notes: t.notes.length })),
-        },
-        null,
-        2,
-      );
+      const path = resolve(requireString(args, "file"));
+      const { saved, result } = edit((project) => importMidi(project, path, Boolean(args.keepTempo)));
+      return text({ ok: true, bpm: saved.bpm, tracks: result.tracks.map(trackBrief) });
     }
     case "riffbox_earshot": {
-      const targetLufs = typeof args.targetLufs === "number" ? args.targetLufs : -14;
-      if (typeof args.file === "string" && args.file) {
-        const path = resolve(args.file);
-        if (!existsSync(path)) throw new Error(`No file at ${path}`);
-        return JSON.stringify(analyzeWavBytes(new Uint8Array(readFileSync(path)), { targetLufs, label: path }), null, 2);
+      const targetLufs = optionalNumber(args.targetLufs) ?? -14;
+      if (args.file) {
+        const path = resolve(requireString(args, "file"));
+        return text(analyzeWavBytes(readInputFile(path), { targetLufs, label: path }));
       }
       const project = loadProject(dir, draft);
-      const loadAudio = (name: string) => {
-        try {
-          const p = audioPath(dir, name);
-          return existsSync(p) ? new Uint8Array(readFileSync(p)) : null;
-        } catch {
-          return null;
-        }
-      };
-      return JSON.stringify(
-        analyzeProject(project, loadAudio, { targetLufs, label: draft ? `draft "${draft}"` : project.name }),
-        null,
-        2,
+      return text(
+        analyzeProject(project, audioLoader(dir), { targetLufs, label: draft ? `draft "${draft}"` : project.name }),
       );
     }
-    case "riffbox_place_note": {
-      return JSON.stringify(
-        {
-          noteNaming: "C4 = middle C (MIDI 60). Sharps with #, flats with b.",
-          drums: "36 kick, 38 snare, 39 clap, 37 rim, 42 closed hat, 46 open hat, 45 low tom, 47 mid tom, 50 high tom, 49 crash, 51 ride",
-          units: "All times in beats (quarter note = 1 beat); 4/4 bar = 4 beats.",
-          synthInstruments: ["keys", "bass", "lead", "pad", "pluck", "bell", "strings"],
-        },
-        null,
-        2,
-      );
-    }
+    case "riffbox_place_note":
+      return text({
+        noteNaming: "C4 = middle C (MIDI 60). Sharps with #, flats with b.",
+        drums: DRUM_MAP,
+        units: "All times in beats (quarter note = 1 beat); 4/4 bar = 4 beats.",
+        synthInstruments: PRESET_IDS,
+      });
     default:
       throw new Error(`Unknown tool: ${name}`);
   }
@@ -474,7 +356,7 @@ export async function runMcp(dirArg?: string): Promise<void> {
   const rl = createInterface({ input: process.stdin, terminal: false });
   const write = (obj: unknown) => process.stdout.write(`${JSON.stringify(obj)}\n`);
 
-  rl.on("line", async (line) => {
+  rl.on("line", (line) => {
     const text = line.trim();
     if (!text) return;
     let req: Json;
@@ -496,7 +378,7 @@ export async function runMcp(dirArg?: string): Promise<void> {
             result: {
               protocolVersion: PROTOCOL_VERSION,
               capabilities: { tools: {} },
-              serverInfo: { name: "riffbox", version: "0.1.0" },
+              serverInfo: { name: "riffbox", version: VERSION },
               instructions:
                 "This is a riffbox song folder. Use riffbox_list_drafts / riffbox_show to read the song, try ideas in drafts (riffbox_create_draft) and render WAVs to audition them. Prefer small musical edits and render after changes.",
             },
@@ -516,7 +398,7 @@ export async function runMcp(dirArg?: string): Promise<void> {
           const name = req.params?.name;
           const args = req.params?.arguments ?? {};
           try {
-            const textOut = await callTool(dir, name, args);
+            const textOut = callTool(dir, name, args);
             reply({ result: { content: [{ type: "text", text: textOut }] } });
           } catch (err) {
             reply({ result: { isError: true, content: [{ type: "text", text: err instanceof Error ? err.message : String(err) }] } });

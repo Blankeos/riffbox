@@ -1,3 +1,4 @@
+import { VERSION } from "../src/version.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -93,7 +94,7 @@ describe("riffbox MCP server (stdio, newline-delimited JSON-RPC)", () => {
       clientInfo: { name: "riffbox-tests", version: "1.0.0" },
     });
     expect(init.result.protocolVersion).toBe("2024-11-05");
-    expect(init.result.serverInfo).toEqual({ name: "riffbox", version: "0.1.0" });
+    expect(init.result.serverInfo).toEqual({ name: "riffbox", version: VERSION });
     expect(init.result.capabilities).toEqual({ tools: {} });
     expect(typeof init.result.instructions).toBe("string");
     expect(init.result.instructions.length).toBeGreaterThan(20);

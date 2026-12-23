@@ -365,6 +365,22 @@ describe("riffbox CLI", () => {
 
     const badMode = await runCli(["render", "--dir", dir, "--mode", "karaoke"]);
     expect(badMode.code).toBe(1);
-    expect(badMode.stderr).toContain("--mode must be mix, stems, midi or all");
+    expect(badMode.stderr).toContain("mode must be mix, stems, midi or all");
+  });
+
+  test("a mistyped or valueless flag fails instead of editing the song", async () => {
+    const dir = newDir("cli-flags");
+    await runCliJson(["init", "--dir", dir, "--empty"]);
+    const before = readFileSync(join(dir, "song.json"), "utf8");
+
+    const add = ["notes", "add", "Keys", "--pitch", "C4", "--dir", dir];
+    const noValue = await runCli([...add, "--draft"]);
+    expect(noValue.code).toBe(1);
+    expect(noValue.stderr).toContain("--draft needs a value");
+    const typo = await runCli([...add, "--darft", "alt"]);
+    expect(typo.code).toBe(1);
+    expect(typo.stderr).toContain("Unknown flag --darft");
+
+    expect(readFileSync(join(dir, "song.json"), "utf8")).toBe(before);
   });
 });
