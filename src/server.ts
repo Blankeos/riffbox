@@ -20,9 +20,8 @@ import {
 import { analyzeProject } from "./core/earshot.ts";
 import { parseRenderModes, renderFiles } from "./core/export.ts";
 import { DRUM_KITS, SYNTH_PRESETS } from "./core/instruments.ts";
-import { renderProject } from "./core/render.ts";
 import { countNotes, DRUM_VOICES, type ProjectInfo, type RiffProject } from "./core/types.ts";
-import { encodeWav } from "./core/wav.ts";
+import type { RenderJob, RenderResult } from "./renderWorker.ts";
 import { createSongWatcher, fileRev, summariseChange } from "./songWatcher.ts";
 
 export interface ServerOptions {
@@ -129,6 +128,27 @@ function projectInfo(folder: string): ProjectInfo | null {
   }
 }
 
+function createRenderer() {
+  const worker = new Worker(new URL("./renderWorker.ts", import.meta.url));
+  const jobs = new Map<number, PromiseWithResolvers<Uint8Array<ArrayBuffer>>>();
+  let seq = 0;
+  worker.onmessage = ({ data }: MessageEvent<RenderResult>) => {
+    const job = jobs.get(data.id);
+    jobs.delete(data.id);
+    if ("error" in data) job?.reject(new HttpError(500, data.error));
+    else job?.resolve(data.wav);
+  };
+  return {
+    render(job: Omit<RenderJob, "id">): Promise<Uint8Array<ArrayBuffer>> {
+      const pending = Promise.withResolvers<Uint8Array<ArrayBuffer>>();
+      jobs.set(++seq, pending);
+      worker.postMessage({ ...job, id: seq } satisfies RenderJob);
+      return pending.promise;
+    },
+    stop: () => worker.terminate(),
+  };
+}
+
 export function startServer(opts: ServerOptions = {}) {
   let dir = songDir(opts.dir);
   if (!existsSync(songPath(dir))) {
@@ -153,6 +173,7 @@ export function startServer(opts: ServerOptions = {}) {
   const broadcast = (event: unknown) => send(`data: ${JSON.stringify(event)}\n\n`);
   const heartbeat = setInterval(() => send(": ping\n\n"), 15000);
   const watcher = createSongWatcher(dir, broadcast);
+  const renderer = createRenderer();
 
   // The studio has no login, so only pages it served (or the local dev server) may use it.
   // Checking Host stops DNS rebinding; checking Origin stops other sites from posting to it.
@@ -314,8 +335,7 @@ export function startServer(opts: ServerOptions = {}) {
 
   const playback = async (req: Request) => {
     const project = normalizeProject(await readBody(req));
-    const audio = renderProject(project, { sampleRate: PLAYBACK_RATE, loadAudio: audioLoader(dir) });
-    return new Response(encodeWav([audio.left, audio.right], audio.sampleRate), {
+    return new Response(await renderer.render({ dir, project, sampleRate: PLAYBACK_RATE }), {
       headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" },
     });
   };
@@ -420,6 +440,7 @@ export function startServer(opts: ServerOptions = {}) {
     url: `http://${hostname}:${server.port}`,
     stop: () => {
       watcher.stop();
+      renderer.stop();
       clearInterval(heartbeat);
       server.stop(true);
     },

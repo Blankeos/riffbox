@@ -91,15 +91,22 @@ function renderTrack(
   }
 
   const preset = getPreset(track.instrument);
+  // Loops repeat the same few notes, and a voice depends only on these three values.
+  const voices = new Map<string, Float32Array>();
   for (const note of track.notes) {
     // Swing delays off-beat 8ths.
     const offBeat = Math.abs(note.start - Math.floor(note.start) - 0.5) < 0.01;
     const start = offBeat ? note.start + (project.swing ?? 0) * 0.5 : note.start;
     if (start * beatSec * sampleRate >= lengthSamples) continue;
-    const voice =
-      track.kind === "drums"
-        ? renderDrumHit(note.pitch, note.velocity, sampleRate)
-        : renderSynthNote(preset, note.pitch, note.length * beatSec, note.velocity, sampleRate);
+    const key = `${note.pitch} ${note.length} ${note.velocity}`;
+    let voice = voices.get(key);
+    if (!voice) {
+      voice =
+        track.kind === "drums"
+          ? renderDrumHit(note.pitch, note.velocity, sampleRate)
+          : renderSynthNote(preset, note.pitch, note.length * beatSec, note.velocity, sampleRate);
+      voices.set(key, voice);
+    }
     place(voice, start, track.volume);
   }
   return { left, right };
