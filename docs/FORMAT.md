@@ -1,19 +1,14 @@
 # riffbox project format
 
-**Format version 1** · One song = one folder · Everything is plain files.
-
-A riffbox song is a folder on your disk. `song.json` holds the whole arrangement as a single
-JSON document; drafts, recorded audio, and renders sit in sibling folders. There is no
-database, no server state, and no hidden metadata: if it isn't in these files, it doesn't exist.
+Format version 1. `song.json` holds the arrangement; drafts, recordings and renders sit in folders
+beside it.
 
 Every load goes through `normalizeProject()` in [`src/core/project.ts`](../src/core/project.ts):
 missing fields get defaults, out-of-range numbers are clamped, unknown fields are dropped, and
 anything structurally broken (bad JSON, unknown instrument, invalid draft name) throws.
 Every save writes the normalized document back as 2-space JSON with a trailing newline.
 
----
-
-## 📁 Folder layout
+## Folder layout
 
 ```
 my-song/
@@ -42,9 +37,7 @@ my-song/
   normalize (`../take.wav` → `take.wav`), and render only looks inside `audio/`.
 - `riffbox init` creates `drafts/`, `audio/`, and `renders/` even if they stay empty.
 
----
-
-## ⏱ Units and timing
+## Units and timing
 
 - **1 beat = one quarter note.** `start` and `length` on notes and clips are in beats.
 - Seconds-per-beat is `60 / bpm`. A bar is `beatsPerBar` beats. A song is
@@ -55,11 +48,9 @@ my-song/
   lands at `x.5` beats (within 0.01) — by `swing × 0.5` beats. So `swing: 0.12` pushes them
   0.06 beats late; `swing: 0.5` pushes them a full half-beat. Audio clips are not swung.
 - Notes starting at or after the end of the song are not rendered. Release tails and echo
-  spill into a fixed 0.65 s tail after the last bar (see [Rendering](#-rendering--determinism)).
+  spill into a fixed 0.65 s tail after the last bar (see [Rendering](#rendering--determinism)).
 
----
-
-## 🎼 `song.json`
+## `song.json`
 
 All top-level fields of `RiffProject` (`src/core/types.ts`):
 
@@ -71,14 +62,12 @@ All top-level fields of `RiffProject` (`src/core/types.ts`):
 | `beatsPerBar` | integer | `4` | Clamped 1–16. Time signature is `beatsPerBar/4`. |
 | `bars` | integer | `8` | Clamped 1–512. Sets song length and loop/export length. |
 | `key` | string (optional) | omitted | Max 40 chars. Informational only — the renderer never reads it. `emptyProject()` suggests `"C minor"`. |
-| `swing` | number (optional) | omitted (0) | Clamped 0–0.5. See [Units and timing](#-units-and-timing). |
-| `master` | object | `{ volume: 0.9, space: 0.12 }` | See [Master](#-master). If `master` is missing, both defaults apply. |
+| `swing` | number (optional) | omitted (0) | Clamped 0–0.5. See [Units and timing](#units-and-timing). |
+| `master` | object | `{ volume: 0.9, space: 0.12 }` | See [Master](#master). If `master` is missing, both defaults apply. |
 | `tracks` | array of Track | `[]` | Ordered top to bottom. Order does not affect the sound of a track. |
 | `notes` | string (optional) | omitted | Freeform message for collaborators, max 4000 chars. Not rendered. |
 
----
-
-## 🎚 Tracks
+## Tracks
 
 ```ts
 interface Track {
@@ -98,10 +87,10 @@ interface Track {
 
 | Field | Default if missing | Rules / notes |
 | --- | --- | --- |
-| `id` | `t-xxxxxxxx` | Unique within the song. Missing or duplicate IDs are regenerated on normalize. |
+| `id` | derived | Unique within the song. Missing or duplicate IDs get one based on their position, the same on every load. |
 | `name` | `Track <n>` (1-based) | Trimmed, max 80 chars. CLI/MCP can address a track by ID or by unique case-insensitive name. |
 | `kind` | `"synth"` | Only `synth`, `drums`, `audio` are recognized; anything else becomes `synth`. |
-| `instrument` | synth: `"keys"`, drums: `"studio"` | Synth → must be a preset id (see [Instruments](#-instruments)). Drums → kit id, only `studio`. Audio → ignored. An unknown synth or drum instrument **throws** on normalize. |
+| `instrument` | synth: `"keys"`, drums: `"studio"` | Synth → must be a preset id (see [Instruments](#instruments)). Drums → kit id, only `studio`. Audio → ignored. An unknown synth or drum instrument **throws** on normalize. |
 | `color` | palette by track index | Any CSS color string; defaults cycle through `TRACK_COLORS` (below). |
 | `volume` | `1` | Clamped 0–1.5 linear. |
 | `pan` | `0` | Clamped −1 (left) to 1 (right). Equal-power law; centre = unity on both channels. |
@@ -123,9 +112,7 @@ Default track palette (`TRACK_COLORS`, cycled by track index):
 
 `#EFD873` `#79DDB1` `#82C9F2` `#F29BB8` `#B6A4F7` `#F5AE7D` `#D8F269` `#93DB8B` `#98B2F5` `#E499EA`
 
----
-
-## 🎵 Note
+## Note
 
 ```ts
 interface Note {
@@ -139,7 +126,7 @@ interface Note {
 
 | Field | Default if missing | Rules / notes |
 | --- | --- | --- |
-| `id` | `n-xxxxxxxx` | Free-form string — keep them unique. CLI/MCP always generate fresh `n-…` IDs. |
+| `id` | derived | Unique within the track. Handled like track IDs. The CLI and MCP tools create `n-…` IDs. |
 | `pitch` | `60` | Rounded, clamped 0–127. Drum tracks snap to the nearest kit pitch. |
 | `start` | `0` | Clamped ≥ 0, rounded to 3 decimals. CLI/MCP reject negative starts. |
 | `length` | `1` | Clamped ≥ 0.02, rounded to 3 decimals. CLI/MCP reject `≤ 0`. |
@@ -148,9 +135,7 @@ interface Note {
 Notes are independent events — there are no ties, channels, or overlap rules. On synth tracks
 overlapping notes are polyphony. Drum notes are conventionally written with `length: 0.25`.
 
----
-
-## 🎧 Clip (audio tracks)
+## Clip (audio tracks)
 
 ```ts
 interface Clip {
@@ -166,7 +151,7 @@ interface Clip {
 
 | Field | Default if missing | Rules / notes |
 | --- | --- | --- |
-| `id` | `c-xxxxxxxx` | Free-form string. |
+| `id` | derived | Handled like track IDs. |
 | `audio` | — | Basename of a WAV in `audio/`. Directory components are stripped. Empty → clip skipped. Missing file → render warning `audio/<name> is missing` and the clip is silent. |
 | `start` | `0` | Clamped ≥ 0, beats. |
 | `offset` | `0` (omitted) | **Seconds**, not beats. Trimmed from the start of the file. |
@@ -180,21 +165,14 @@ fades and no time-stretching: an audio take keeps its recorded tempo while its `
 float with the project BPM, so changing BPM after recording will make the take drift against
 the grid.
 
----
-
-## 🎚 Master
+## Master
 
 | Field | Default | Rules / notes |
 | --- | --- | --- |
 | `volume` | `0.9` | Clamped 0–1.5. Applied to the summed mix before `space`. |
 | `space` | `0.12` | Clamped 0–1. Stereo space: a tempo-synced dotted-8th ping-pong echo (delay = 0.75 beats, feedback `0.28 + 0.12×space`, wet `0.16 + 0.2×space`, 0.55 one-pole damping, hard-panned L/R cross-feed). `0` = dry. |
 
-In the studio, moving a track volume or the master volume changes the rendered mix directly —
-there is no hidden mixing stage beyond these numbers.
-
----
-
-## 🥁 Drum pitch map
+## Drum pitch map
 
 Kind `drums`, kit `studio` (the only kit). Every voice is synthesized in code (`renderDrumHit`
 in [`src/core/instruments.ts`](../src/core/instruments.ts)) — no samples.
@@ -218,9 +196,7 @@ in [`src/core/instruments.ts`](../src/core/instruments.ts)) — no samples.
   (for example `40` → `39` clap). In the CLI, `notes ls` prints note names (kick `36` prints as
   `C2`); use `--json` to see the real drum pitches.
 
----
-
-## 🎹 Instruments
+## Instruments
 
 Synth presets live in `SYNTH_PRESETS` in [`src/core/instruments.ts`](../src/core/instruments.ts).
 They are pure math (oscillators, a Chamberlin state-variable lowpass, envelopes), rendered
@@ -242,9 +218,7 @@ offline at the target sample rate.
 - An unknown drum kit fails with `Unknown drums instrument "<id>". Try: studio`.
 - `riffbox instruments [--json]` lists them at runtime.
 
----
-
-## 🎤 Audio takes and hum analysis
+## Audio takes and hum analysis
 
 Hummed or sung audio becomes two things: the raw recording (an audio track) and a best-effort
 editable melody (a `keys` synth track).
@@ -260,7 +234,7 @@ non-alphanumerics collapsed to `-`, trimmed, max 24 chars (defaults: `take` for 
 
 **What `take add` / the studio Hum panel does** (`addTake` + `notesFromAudio`):
 
-1. Decode WAV, downmix to mono 44.1 kHz. Store the original bytes in `audio/`.
+1. Decode the WAV, mix to mono 44.1 kHz, trim silence from both ends, and store that in `audio/`.
 2. Pitch-track with YIN (input decimated to ~11 kHz, 512-sample window, ~10 ms hop; RMS gate
    0.008; accepted range 55–1050 Hz).
 3. Median-smooth pitch over 5 frames; split into segments when pitch moves more than 0.6
@@ -271,10 +245,9 @@ non-alphanumerics collapsed to `-`, trimmed, max 24 chars (defaults: `take` for 
 5. Clamp detected pitches to MIDI 36–96 (C2–C7); velocity = `clamp(0.35 + rms × 3.2, 0.28, 1)`
    rounded to 2 decimals; trim earlier notes so they end where the next note starts.
 6. Append two tracks, leaving every existing track untouched:
-   - **`<Name> take`** — `kind: "audio"`, color `#82C9F2`, volume 1, pan 0, one clip at beat 0
+   - **`<Name> take`** — `kind: "audio"`, color from the palette, volume 1, pan 0, one clip at beat 0
      whose length is `max(0.25, durationSec × bpm / 60)` beats, gain 1.
-   - **`<Name> melody`** — `kind: "synth"`, `instrument: "keys"`, volume 0.9, pan 0, color from
-     the palette, `notes` = detected notes.
+   - **`<Name> melody`** — `kind: "synth"`, `instrument: "keys"`, volume 0.9, pan 0, the next color, `notes` = detected notes.
 
 **Good to know.** Analysis expects a single voice; chords or dense mixes give approximate
 results. Drums are never detected. The analysis assumes the hum starts on beat 1 (beat 0) and
@@ -293,14 +266,12 @@ the raw take stays as the audio track for reference (mute it if you only want th
 | `riffbox analyze <file.wav> [--bpm] [--quantize]` | no | Returns detected notes for a WAV at a chosen BPM (default 100). |
 
 To add audio by hand: copy `take.wav` into `audio/`, then add a clip to an audio track (see
-the snippet at the end of [Example](#-example-song)).
+the snippet at the end of [Example](#example-song)).
 
----
+## Rendering & determinism
 
-## 📤 Rendering & determinism
-
-The same `renderProject()` powers studio playback, WAV export, and stems. There is no Web
-Audio synthesis, no sample pack, no clock, and no `Math.random` in the audio path.
+The same `renderProject()` powers studio playback, WAV export, and stems. It uses no samples,
+clock or unseeded randomness.
 
 **Buffer shape.** `duration = (toBeat − fromBeat) × 60 / bpm`, plus a fixed **0.65 s tail** so
 releases and echo aren't chopped. With default range 0 → `bars × beatsPerBar`, an 8-bar 4/4 song
@@ -316,7 +287,7 @@ at 124 BPM renders `16.1339 s` (15.4839 s of music + 0.65 s). Output is stereo.
      `length` (beats) → scale by `gain × track volume` → pan.
    - Muted tracks are skipped. If any track is soloed, only soloed tracks play.
 2. **Mix** — audible tracks are summed, then multiplied by `master.volume`.
-3. **Space** — optional dotted-8th filtered ping-pong echo per [Master](#-master).
+3. **Space** — optional dotted-8th filtered ping-pong echo per [Master](#master).
 4. **Soft clip** — identity up to |x| = 0.85; above that, `0.85 + 0.13 × tanh((|x| − 0.85)/0.15)`,
    so the output asymptotically approaches ±0.98 instead of clipping hard.
 5. **Encode** — 16-bit PCM stereo WAV (`encodeWav` clamps to ±1 at quantization).
@@ -332,8 +303,8 @@ exports use 44,100 Hz. The studio's interactive playback endpoint renders at **3
 faster turnarounds — same engine, same arrangement, same mix settings, slightly different
 sampling. Every export is 44.1 kHz / 16-bit stereo WAV.
 
-**Determinism.** Same project JSON + same sample rate → identical PCM samples, on any machine.
-There are no wall-clock or OS-audio inputs:
+**Determinism.** The same project and sample rate give the same samples every time, on the same
+Bun version and CPU type. (Other builds may round math functions like `sin` differently.)
 - noise comes from a seeded `mulberry32` PRNG. Synth noise seed: `(pitch × 2654435761) ^ round(totalSec × 1000)` where `totalSec = note gate + preset release`; drum noise seed: `(pitch × 977 + 13)`. Hits of the same pitch have identical noise every time.
 - the mix depends only on track/note/clip field values, not on track order, timestamps, or file paths.
 - files are written atomically (temp file + rename); rendering only reads `song.json` (or the chosen draft) and `audio/`.
@@ -348,7 +319,7 @@ There are no wall-clock or OS-audio inputs:
 
 `<slug>` is the project name lowercased, runs of non-alphanumerics turned into `-`, trimmed,
 falling back to `song` (the studio server also caps it at 40 chars). `<track-slug>` is the same
-transform on the track name, falling back to the track ID.
+transform on the track name, falling back to the track ID, with `-2` added when two tracks share one.
 
 **MIDI export details** (`projectToMidi` in [`src/core/midi.ts`](../src/core/midi.ts)):
 
@@ -357,7 +328,8 @@ transform on the track name, falling back to the track ID.
 - One track per track that has notes; audio tracks are skipped. Track name becomes the MIDI
   track name.
 - Drums go to MIDI channel 10; melodic tracks are assigned channels 1–16 in order, skipping
-  channel 10. Program change: `38` for `bass`, `0` for everything else.
+  channel 10. Programs: `keys` 0, `bell` 14, `bass` 38, `pluck` 45, `strings` 48,
+  `lead` 81, `pad` 89.
 - Note on/off ticks are `round(start × 480)` and `round((start + length) × 480)` (at least 1
   tick); velocity is `round(velocity × 127)` clamped 1–127.
 - Mute/solo are ignored (all note tracks are written), and **swing is not baked in** — MIDI
@@ -370,9 +342,7 @@ warnings are printed to stderr in human mode; the `--json` result is
 `{ "ok": true, "files": [{ "kind", "path" }], "warnings"?: [string] }` (the `warnings` key is
 present only when something is missing).
 
----
-
-## ✅ Validation, defaults, limits
+## Validation, defaults, limits
 
 **Throws (rejected).**
 
@@ -382,7 +352,7 @@ present only when something is missing).
 - Invalid draft name, or creating a draft that already exists / accepting one that doesn't.
 - `init` into a folder that already has `song.json`.
 - Audio take: not a decodable RIFF/WAVE, or shorter than 0.1 s.
-- CLI/MCP note input: unparseable pitch, `start < 0`, `length ≤ 0`, `notes import/set` payload not an array.
+- CLI/MCP note input: missing or unparseable pitch, `start < 0`, `length ≤ 0`, `notes import/set` payload not an array.
 - Track reference not found, or an ambiguous track name shared by two tracks.
 
 **Clamped or defaulted (never throws).**
@@ -417,13 +387,10 @@ Notes: `emptyProject()` starts at 110 BPM; `riffbox init --empty` builds its ske
 
 **Drafts.** A draft is a full project. `draft new` copies the normalized source (main or
 another draft); `draft accept` copies the draft into `song.json` and leaves the draft file in
-place; `draft rm` deletes the draft file. There is no merge: whole-file saves, last writer wins.
-Every mutation through the CLI, MCP, or studio re-reads the file first, so a quick
-read-modify-write is safe, but don't hold a stale copy across other edits.
+place; `draft rm` deletes the draft file. There is no merge: a save replaces the whole file. The CLI and MCP tools read the file right before
+each edit. The studio refuses to save over a file that changed underneath it and asks which to keep.
 
----
-
-## 🧾 Example song
+## Example song
 
 A complete, valid 2-bar project (renders cleanly to 5.45 s of audio):
 
@@ -506,11 +473,7 @@ An audio track for a hummed take stored as `audio/hum-5d1853.wav` (18.4 beats �
 Save either fragment into `song.json` (or `drafts/<name>.json`) and run `riffbox show` to
 validate and normalize it, or `riffbox render` to hear it.
 
----
-
-## 🧩 Extending the format
-
-The format is deliberately small so it can grow without breaking old songs.
+## Extending the format
 
 **Add a synth preset**
 
@@ -519,8 +482,8 @@ The format is deliberately small so it can grow without breaking old songs.
 2. New sound-shaping fields (beyond what `renderSynthNote` reads today) need a branch in
    `renderSynthNote`; keeping them optional with sensible defaults keeps old files sounding the
    same.
-3. Update the hard-coded preset lists in `src/cli.ts` help text, `src/mcp.ts` tool
-   descriptions, the README instrument table, and add a test.
+3. Update the preset tables here and in AGENTS.md, and the MIDI program maps in
+   `src/core/midi.ts`.
 
 **Add a drum voice**
 
@@ -545,11 +508,11 @@ optional with a default so older files keep loading. If the meaning of an existi
 changes, bump `PROJECT_VERSION` (currently `1`) and add a migration step in `normalizeProject`
 — the loader currently ignores the incoming `version` and always writes the current one.
 
-**House rules**
+**Rules**
 
 - Keep the JSON human-readable and git-diffable: no binary blobs, no absolute paths, no
   external IDs.
 - Keep audio deterministic: seeded noise only, no clocks, no unseeded randomness.
-- Every new capability should have a CLI path, an MCP tool (if it changes a song), and a test.
+- Give every new feature a CLI command, an MCP tool if it changes a song, and a test.
 - Audio files are referenced by basename inside the song folder, so a song folder stays
   portable when moved or committed.

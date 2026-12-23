@@ -1,9 +1,7 @@
 # riffbox CLI reference
 
-Complete reference for the `riffbox` command (v0.1.0). New here? Start with the
-[README quick start](../README.md#-quick-start). For the project format, see
-[docs/FORMAT.md](FORMAT.md); for agent workflows and worked recipes, see
-[AGENTS.md](../AGENTS.md).
+Every command, flag and JSON output. See also the [quick start](../README.md#quick-start), the
+[project format](FORMAT.md) and the [agent guide](../AGENTS.md).
 
 ```sh
 riffbox <command> [subcommand] [args] [flags]
@@ -12,9 +10,7 @@ riffbox <command> [subcommand] [args] [flags]
 Install the command with `bun link` from a clone of this repo, or replace `riffbox` with
 `bun run /path/to/riffbox/src/cli.ts` in any example. `riffbox --help` prints a summary.
 
----
-
-## 🌐 Global flags and conventions
+## Global flags and conventions
 
 Flags can appear anywhere after `riffbox` (before or after the command), as `--flag value` or
 `--flag=value`. `--` ends flag parsing; everything after it is positional.
@@ -28,9 +24,9 @@ Flags can appear anywhere after `riffbox` (before or after the command), as `--f
 | `--stdin` | `notes import`, `notes set` | Read the JSON payload from stdin. The positional form `-` does the same. |
 | `--no-open` | `studio` | Don't open a browser. |
 
-Boolean-only flags (no value): `--json`, `--help`, `--no-open`, `--empty`, `--mute`,
-`--unmute`, `--solo`, `--unsolo`, `--stdin`. Any other flag takes a value; if the next argument
-is missing or starts with `--`, the flag is set to `true`.
+`--json`, `--help`, `--version`, `--no-open`, `--empty`, `--mute`, `--unmute`, `--solo`, `--unsolo`,
+`--stdin` and `--keep-tempo` take no value. Every other flag needs one. Unknown flags and missing
+values are errors.
 
 **Output and errors.** Success prints to stdout, either human text or JSON with `--json`.
 Failures always print one plain-text line to stderr prefixed with `riffbox:` (for example
@@ -51,9 +47,7 @@ resolved relative to your shell's current directory, *not* `--dir` — pass abso
 are not standing in the song folder. Render result paths are absolute unless you pass a relative
 `--out`.
 
----
-
-## 🎬 Song lifecycle
+## Song lifecycle
 
 ### `riffbox init [folder]` (alias: `new`)
 
@@ -90,11 +84,10 @@ riffbox init my-song --empty --name "Night Drive" --bpm 118 --json
 Serve the studio UI and local API for the song folder on `http://127.0.0.1:<port>`.
 
 - Requires `song.json` in the song folder; otherwise exits with `riffbox: No song.json in <dir>. Run \`riffbox init\` first, or pass \`--dir <song-folder>\`.`
-- If the port is taken, tries `port + 1` (once).
+- If the port is taken, tries the next ones, up to 10 in all.
 - Opens your default browser unless `--no-open` is passed or `CI` is set.
 - Prints the URL and song folder, then stays in the foreground until `Ctrl-C`.
-- UI is prebuilt in `ui/dist/` (committed). After changing anything under `ui/src/`, run `bun run build:ui` (needs `bun install` in `ui/` once) and commit the new `ui/dist/`.
-- The server watches `song.json`, `drafts/`, and `audio/` and pushes changes to open browsers (see [Extending](#-http-api-for-tinkerers) below for the API surface).
+- The server watches `song.json`, `drafts/`, and `audio/` and pushes changes to open browsers (see the [HTTP API](#http-api)).
 
 ```sh
 riffbox init my-song && cd my-song
@@ -113,11 +106,9 @@ riffbox show --draft night --json
 
 ### `riffbox version`
 
-Prints `riffbox <version>` from `package.json` (currently `riffbox 0.1.0`). Ignores `--json`.
+Prints `riffbox <version>`. `riffbox --version` does the same.
 
----
-
-## 🎛 Tracks
+## Tracks
 
 ### `riffbox track ls` (aliases: `riffbox tracks`, `riffbox track`)
 
@@ -157,9 +148,7 @@ riffbox track set Bass --instrument keys --draft softer
 Remove a track and its notes/clips from the project. Audio files in `audio/` are left alone.
 `--json` prints `{ "ok": true, "removed": "<track id>" }`.
 
----
-
-## 🎵 Notes
+## Notes
 
 ### `riffbox notes ls <track>` (aliases: `list`, command alias `note`)
 
@@ -209,9 +198,7 @@ Delete one note by ID. Errors if that ID is not on the track. `--json` prints `{
 
 Remove every note from a track. `--json` prints `{ "ok": true }`.
 
----
-
-## 🗂 Drafts
+## Drafts
 
 Drafts are complete project files in `drafts/<name>.json`. Draft names must match
 `^[a-z0-9][a-z0-9._-]{0,47}$` (letters, digits, `.`, `_`, `-`; up to 48 chars; start with a
@@ -241,15 +228,13 @@ Print the draft summary, or the full normalized project with `--json`. Does not 
 
 Promote a draft to the main song: copies `drafts/<name>.json` over `song.json` (overwrites the
 current main song). The draft file stays in `drafts/` until you remove it. `--json` prints the
-accepted project. Ask the human before running this during collaborative work.
+accepted project. Agents should only run this when asked.
 
 ### `riffbox draft rm <name>` (alias: `remove`)
 
 Delete `drafts/<name>.json`. Errors if it doesn't exist. `--json` prints `{ "ok": true }`.
 
----
-
-## 📤 Rendering
+## Rendering
 
 ### `riffbox render [--draft <name>] [--mode mix|stems|midi|all] [--out <path>] [--json]`
 
@@ -263,7 +248,8 @@ Render the song (or a draft) to `renders/` inside the song folder. Default mode:
 | `all` | all of the above | — |
 
 `<slug>` comes from the song name (lowercase; non-alphanumerics → `-`; fallback `song`);
-`<track-slug>` from the track name (fallback: track ID). Missing audio clips don't fail the
+`<track-slug>` from the track name (fallback: track ID). When two tracks share a slug, the second
+gets `-2`. Missing audio clips don't fail the
 render: human mode prints `warning: audio/<file> is missing` to stderr, and `--json` adds a
 top-level `warnings: ["audio/<file> is missing", …]` array when any are present.
 
@@ -292,15 +278,12 @@ riffbox render --mode all
 riffbox render --draft agent-bells --mode mix --out /tmp/agent-bells.wav
 ```
 
----
-
-## 🎤 Audio, takes, and analysis
+## Audio, takes, and analysis
 
 ### `riffbox take add <file.wav> [--name Voice] [--quantize 0.25] [--draft <name>]`
 
-The hum-to-notes pipeline. Decodes the WAV, stores it in `audio/`, pitch-analyzes it against
-the song's BPM, and appends two tracks: `<Name> take` (audio, with the raw recording as one
-clip at beat 0) and `<Name> melody` (synth `keys` with the detected notes). Existing tracks
+Turn a hummed WAV into notes. Trims silence from the ends, stores the take in `audio/` as mono
+44.1 kHz, and appends two tracks: `<Name> take` (audio, one clip at beat 0) and `<Name> melody` (synth `keys` with the detected notes). Existing tracks
 are untouched. `--quantize` is the grid in beats (`0.25` = 16ths, `0` disables quantization).
 `--draft` targets a draft instead of `song.json`. The file must be a WAV of at least 0.1 s.
 
@@ -338,15 +321,10 @@ song's tempo) and nothing is written to the song folder. Human output lists dete
 
 ### `riffbox earshot [file.wav] [--draft <name>] [--target-lufs -14] [--json]`
 
-Listen and critique. Without a file it renders the song (or `--draft`) in memory with the studio
-renderer (including stems) and returns an `EarshotReport`; with a file it analyzes that WAV (or
-any PCM WAV that `decodeWav` reads). Checks: headroom/clipping, LUFS loudness vs target, crest,
-DC, stereo balance/phase, four spectral-balance heuristics, loop seam/edge silence, tempo sanity
-(informational when the estimator disagrees) and per-stem peak/RMS. `--json` prints the full
-report; human mode prints a readable summary, checklist and "fix first" line. See
-[`skills/earshot/SKILL.md`](../skills/earshot/SKILL.md) for the listening workflow and fixes.
-
----
+Check a mix: loudness against the target, clipping, stereo, frequency balance, loop seam, key and
+tempo estimates, and level per track. Without a file it renders the song (or `--draft`) in memory;
+with one it reads that WAV. `--json` prints the full report, where dB and LUFS values are `null` for
+silence. The [earshot skill](../skills/earshot/SKILL.md) explains each field and what to fix.
 
 ### `riffbox import <file.wav> [--name Clip] [--draft <name>]`
 
@@ -362,9 +340,7 @@ becomes a `studio` drum track; other channels become synth tracks with an instru
 from the MIDI program, and the first tempo event sets the song BPM unless `--keep-tempo` is
 passed. Note timings are converted to beats. `--json` prints the added tracks and BPM.
 
----
-
-## 🤖 MCP
+## MCP
 
 ### `riffbox mcp [--dir <folder>]`
 
@@ -378,8 +354,8 @@ protocol messages is written to stdout, so it is safe to launch from an MCP clie
 - Tool failures come back as a normal tool result with `isError: true` and the message text.
 - `draft` arguments: omit (or pass `"main"`) to edit `song.json`; pass a draft name to edit
   `drafts/<name>.json`. `riffbox_create_draft`'s `from` defaults to `"main"`.
-- Tools that take `file` (`riffbox_add_take`, `riffbox_analyze_audio`, `riffbox_import_midi`)
-  resolve it against the server process's current directory — use absolute paths.
+- Tools that take `file` (`riffbox_add_take`, `riffbox_analyze_audio`, `riffbox_import_midi`,
+  `riffbox_earshot`) resolve it against the server process's current directory — use absolute paths.
 
 | Tool | Arguments | What it does | Returns |
 | --- | --- | --- | --- |
@@ -405,9 +381,7 @@ There is no MCP tool to delete a single note, or to edit project-level fields li
 `swing`, `bars`, or `master`. Use `riffbox_set_notes` to rewrite a track's notes, and the CLI
 or direct JSON edits for the rest.
 
----
-
-## 🔧 Other commands
+## Other commands
 
 ### `riffbox instruments [--json]`
 
@@ -424,13 +398,9 @@ prints:
 
 ### `riffbox help` / `riffbox --help` / `riffbox -h`
 
-Print the command overview and exit. The help text lists the main commands; this document also
-covers aliases and conveniences not shown in help (`tracks`, `drafts`, `note`, `new`, `remove`,
-`ls`/`remove` subcommand aliases, `-j`, `--version`).
+Print the command overview.
 
----
-
-## 🌍 Environment variables
+## Environment variables
 
 | Variable | Effect |
 | --- | --- |
@@ -438,9 +408,7 @@ covers aliases and conveniences not shown in help (`tracks`, `drafts`, `note`, `
 | `RIFFBOX_PROJECTS_DIR` | Folder whose immediate subfolders the studio lists in the project switcher. Default: the parent folder of the song folder. |
 | `CI` | When set, `riffbox studio` doesn't try to open a browser. |
 
----
-
-## 🧪 Exit codes
+## Exit codes
 
 | Code | Meaning |
 | ---: | --- |
@@ -449,63 +417,33 @@ covers aliases and conveniences not shown in help (`tracks`, `drafts`, `note`, `
 
 `riffbox studio` runs until interrupted (`Ctrl-C` / SIGTERM), then stops cleanly.
 
----
+## HTTP API
 
-## 🧰 Cheat sheet
+`riffbox studio` serves the API its own UI uses. It listens on `127.0.0.1` and answers `403` to
+requests from other sites or for other host names. Errors are `{ "error": "message" }`.
 
-```sh
-# start
-riffbox init my-song && cd my-song
-riffbox studio --no-open
-
-# inspect
-riffbox show
-riffbox show --json
-riffbox draft list --json
-
-# sketch in a draft (never touches song.json)
-riffbox draft new agent-idea --from main
-riffbox notes import Drums - --draft agent-idea <<'JSON'
-[{"pitch":36,"start":0,"length":0.25,"velocity":0.95}]
-JSON
-riffbox render --draft agent-idea --mode mix --json
-
-# promote when the human says so
-riffbox draft accept agent-idea
-
-# hum → notes
-riffbox take add hum.wav --name Hum --draft agent-idea
-
-# export
-riffbox render --mode all
-```
-
----
-
-## 🔌 HTTP API for tinkerers
-
-`riffbox studio` also exposes the local API the UI uses (bound to `127.0.0.1` only):
-
-| Method & path | Purpose |
+| Method and path | Purpose |
 | --- | --- |
-| `GET /api/health` | `{ ok: true, name: "riffbox", dir }`. |
-| `GET /api/state?draft=<name>` | `{ songDir, draft, project, main, drafts, activity, instruments }` for the studio. |
-| `GET /api/board` | `{ songDir, main, mainMtimeMs, drafts }` where each draft includes its full `project`. |
-| `GET /api/projects` | `{ root, current, projects }` — sibling song folders for the project switcher. |
-| `POST /api/project` (body `{ dir }`) | Switch the server to another song folder inside the projects root. |
-| `GET /api/events` | Server-Sent Events stream; pushes `change` (disk edits), `changed` (studio saves), `rendered`, `activity`, and `project` events. |
-| `PUT /api/song` | Save a project to `song.json` (body = project JSON). |
-| `PUT /api/draft/<name>` | Save a project to `drafts/<name>.json`. |
-| `POST /api/draft` | Create a draft: `{ name, from }`. |
-| `POST /api/draft/<name>/accept` | Promote a draft to `song.json`. |
+| `GET /api/health` | `{ ok, name, dir }`. |
+| `GET /api/state?draft=<name>` | The song or draft being edited: `{ songDir, draft, project, rev, main, drafts, activity, instruments }`. |
+| `GET /api/board` | Every version in full: `{ songDir, main, mainMtimeMs, drafts }`. |
+| `GET /api/projects` | Songs in the projects folder: `{ root, current, projects }`. |
+| `POST /api/project` | Open another song: `{ dir }`, inside the projects folder. |
+| `PUT /api/song?base=<rev>` | Save `song.json`. Body: the project. |
+| `PUT /api/draft/<name>?base=<rev>` | Save a draft. Body: the project. |
+| `POST /api/draft` | Create a draft: `{ name, from? }`. |
+| `POST /api/draft/<name>/accept` | Replace `song.json` with the draft. |
 | `DELETE /api/draft/<name>` | Delete a draft. |
-| `POST /api/take?draft=&name=&quantize=` | Upload raw WAV bytes (`Content-Type: audio/wav`, max 60 MB) as a hummed take. |
-| `POST /api/playback` | Render a project body to WAV at 32 kHz for in-browser playback. |
-| `POST /api/render` | Render a project or draft to `renders/`: `{ draft?, project?, modes?: ["mix"\|"stems"\|"midi"\|"all"], sampleRate? }`. |
-| `POST /api/earshot` | Listen & critique: `{ draft?, project?, targetLufs? }` → `EarshotReport`. |
-| `GET /api/activity` | Recent activity events (studio edits + external file changes). SSE sends `{type:"activity", event}` live. |
-| `GET /api/audio/<file>` | Serve a file from `audio/`. |
-| `GET /api/renders/<path>` | Serve a file from `renders/`. |
+| `POST /api/take?draft=&name=&quantize=` | Add a hummed take. Body: WAV bytes, up to 60 MB, with `Content-Type: audio/wav`. |
+| `POST /api/playback` | Render the project in the body to a 32 kHz WAV. |
+| `POST /api/render` | Write files to `renders/`: `{ draft?, project?, modes?, sampleRate? }`. |
+| `POST /api/earshot` | Check a mix: `{ draft?, project?, targetLufs? }`. |
+| `GET /api/activity` | Recent changes, from the studio and from disk. |
+| `GET /api/audio/<file>`, `GET /api/renders/<path>` | Files from `audio/` and `renders/`. |
+| `GET /api/events` | Server-sent events, below. |
 
-The CLI and MCP server don't need this API; it exists for the studio and for scripts that want
-live previews. See [src/server.ts](../src/server.ts).
+`rev` identifies a file's contents. Pass the `rev` you loaded as `base` when saving: if the file has
+changed since, the server answers `409` and saves nothing. Without `base` the save always wins.
+
+Events are JSON with a `type`: `change` (files changed, so load the state again), `activity` (with
+an `event`), or `project` (another song was opened).
