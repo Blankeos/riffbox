@@ -1,4 +1,4 @@
-import { createSignal, For } from "solid-js";
+import { createMemo, createSignal, For } from "solid-js";
 import { clamp, DRUM_VOICES, GUTTER, newId, songLengthBeats, type RiffProject, type Track } from "../types";
 
 interface Props {
@@ -23,6 +23,7 @@ export function DrumGrid(props: Props) {
   const [cursor, setCursor] = createSignal({ row: 0, step: 0 });
 
   const rowH = () => clamp(Math.floor(props.height / DRUM_VOICES.length), MIN_ROW, MAX_ROW);
+  const used = createMemo(() => new Set(props.track.notes.map((n) => n.pitch)));
   const steps = () => Math.ceil(songLengthBeats(props.project) / STEP);
   const stepsPerBar = () => props.project.beatsPerBar / STEP;
   const hitsAt = (row: number, step: number) =>
@@ -85,9 +86,15 @@ export function DrumGrid(props: Props) {
         if (e.detail > 0 && step >= 0 && step < steps() && DRUM_VOICES[row]) toggle(row, step);
       }}
     >
-      <div class="grid-lines steps" classList={{ dense: STEP * props.pxPerBeat < 10 }} />
+      <div class="grid-lines steps" classList={{ dense: STEP * props.pxPerBeat < 14 }} />
       <div class="keys">
-        <For each={DRUM_VOICES}>{(v, i) => <span style={{ top: `${i() * rowH()}px` }}>{v.name}</span>}</For>
+        <For each={DRUM_VOICES}>
+          {(v, i) => (
+            <span classList={{ unused: !used().has(v.pitch) }} style={{ top: `${i() * rowH()}px` }}>
+              {v.name}
+            </span>
+          )}
+        </For>
       </div>
       <For each={props.track.notes}>
         {(n) => (

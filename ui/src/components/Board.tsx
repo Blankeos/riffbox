@@ -92,8 +92,10 @@ export function Board(props: Props) {
                   <small>{timeAgo(v().mtimeMs, props.now)}</small>
                 </header>
                 <p>
-                  {v().project.name}
-                  <br />
+                  <Show when={v().project.name !== board()?.main.name}>
+                    {v().project.name}
+                    <br />
+                  </Show>
                   {[`${v().project.bpm} BPM`, v().project.key, plural(v().project.bars, "bar"), plural(v().project.tracks.length, "track")]
                     .filter(Boolean)
                     .join(", ")}

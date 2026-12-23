@@ -1,7 +1,6 @@
 import { createSignal, For, Index, Show, type JSX } from "solid-js";
 import type { RiffProject, Track, TrackKind } from "../types";
 import type { Session } from "../lib/session";
-import { plural } from "../lib/format";
 import { ConfirmButton } from "./ConfirmButton";
 import { Menu } from "./Menu";
 import { NewDraftForm } from "./NewDraftForm";
@@ -53,9 +52,7 @@ export function Sidebar(props: Props) {
           <div class="row">
             <button class="row-main" aria-current={s().draft() === null} onClick={() => props.onOpenDraft(null)}>
               <strong>Song</strong>
-              <small>
-                {s().song()?.bpm} BPM, {plural(s().song()?.tracks.length ?? 0, "track")}
-              </small>
+              <small>{s().song()?.bpm} BPM</small>
             </button>
           </div>
           <For each={s().drafts()}>
@@ -63,9 +60,7 @@ export function Sidebar(props: Props) {
               <div class="row">
                 <button class="row-main" aria-current={s().draft() === d.name} onClick={() => props.onOpenDraft(d.name)}>
                   <strong>{d.name}</strong>
-                  <small>
-                    {d.bpm} BPM, {plural(d.tracks, "track")}
-                  </small>
+                  <small>{d.bpm} BPM</small>
                 </button>
                 <ConfirmButton
                   class="icon-btn small reveal"

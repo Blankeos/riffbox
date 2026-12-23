@@ -60,7 +60,9 @@ export function Editor(props: Props) {
     });
   };
 
+  /** Only until the track has something in it. */
   const hint = () => {
+    if (props.track?.notes.length) return "";
     if (props.track?.kind === "synth") return "Click to add, drag to move, double-click to delete";
     if (props.track?.kind === "drums") return "Click to add or remove hits";
     return "";
@@ -69,8 +71,7 @@ export function Editor(props: Props) {
   return (
     <section class="editor" aria-labelledby="editor-heading">
       <header class="editor-head">
-        <h2 id="editor-heading">
-          <Show when={props.track}>{(track) => <i class="swatch" style={{ "--track": track().color }} />}</Show>
+        <h2 id="editor-heading" class="sr-only">
           {props.track?.name ?? "No track selected"}
         </h2>
         <span class="hint">{hint()}</span>

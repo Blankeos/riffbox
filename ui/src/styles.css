@@ -59,6 +59,9 @@
   --field: #1b1a18;
   --text: #f3f0eb;
   --muted: #b1aba2;
+  --faint: #8f8980;
+  --beat-line: #201f1c;
+  --hit: 90%;
   --accent-text: #ff9c64;
   --danger: #ff9488;
   --row-black: rgb(0 0 0 / 0.3);
@@ -97,6 +100,9 @@
   --field: #f3f3f1;
   --text: #1d1c1a;
   --muted: #54534e;
+  --faint: #66655f;
+  --beat-line: #e7e7e4;
+  --hit: 88%;
   --accent-text: #963600;
   --danger: #a11a22;
   --row-black: rgb(30 28 20 / 0.055);
@@ -771,14 +777,8 @@ input[type="range"]::-moz-range-thumb {
 .save.conflict {
   color: var(--danger);
 }
-.path {
-  margin-left: auto;
-  margin-right: -8px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .status-tools {
+  margin-left: auto;
   display: flex;
   gap: 4px;
 }
@@ -1030,7 +1030,7 @@ input[type="range"]::-moz-range-thumb {
   display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 44px;
+  min-height: 36px;
   padding: 4px 12px;
   position: relative;
   z-index: 5;
@@ -1038,15 +1038,6 @@ input[type="range"]::-moz-range-thumb {
   box-shadow:
     inset 0 1px 0 var(--catch),
     0 2px 5px var(--cut);
-}
-.editor-head .swatch {
-  display: inline-block;
-  margin-right: 8px;
-}
-.editor-head h2 {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .hint {
   flex: 1;
@@ -1077,7 +1068,7 @@ input[type="range"]::-moz-range-thumb {
 }
 .grid-lines {
   --bars: linear-gradient(to right, var(--line-strong) 1px, transparent 1px) 0 0 / var(--bar) 100%;
-  --beats: linear-gradient(to right, var(--line) 1px, transparent 1px) 0 0 / var(--beat) 100%;
+  --beats: linear-gradient(to right, var(--beat-line) 1px, transparent 1px) 0 0 / var(--beat) 100%;
   /* Every other bar is a touch lighter, so you can count without reading lines. */
   --alternate: linear-gradient(to right, transparent 50%, var(--bar-shade) 50%) 0 0 / calc(var(--bar) * 2) 100%;
   position: absolute;
@@ -1115,6 +1106,9 @@ input[type="range"]::-moz-range-thumb {
 .drums .keys span {
   padding-left: 12px;
   line-height: var(--row);
+}
+.drums .keys .unused {
+  color: var(--faint);
 }
 .roll-empty {
   position: absolute;
@@ -1157,15 +1151,16 @@ input[type="range"]::-moz-range-thumb {
   outline-offset: 1px;
 }
 .grid-lines.steps {
+  --steps: linear-gradient(transparent, transparent);
   background:
-    linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% var(--row),
+    linear-gradient(var(--beat-line) 1px, transparent 1px) 0 0 / 100% var(--row),
     var(--bars),
     var(--beats),
-    var(--steps, var(--alternate)),
+    var(--steps),
     var(--alternate);
 }
 .grid-lines.steps:not(.dense) {
-  --steps: linear-gradient(to right, color-mix(in srgb, var(--line) 60%, transparent) 1px, transparent 1px) 0 0 / var(--step) 100%;
+  --steps: linear-gradient(to right, var(--beat-line) 1px, transparent 1px) 0 0 / var(--step) 100%;
 }
 .hit,
 .drum-cursor {
@@ -1182,7 +1177,8 @@ input[type="range"]::-moz-range-thumb {
   height: var(--tall);
   margin: calc(var(--row) - 3px - var(--tall)) 0 0 2px;
   border-radius: 2px;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35);
+  background: color-mix(in oklab, color-mix(in oklab, var(--track) var(--track-mix), #000) var(--hit), var(--bg));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2);
 }
 .drum-cursor {
   padding: 0;
@@ -1578,15 +1574,11 @@ input[type="range"]::-moz-range-thumb {
     flex: 1;
   }
   .logo,
-  .path,
   .keys-hint {
     display: none;
   }
   .topbar-actions {
     justify-content: space-between;
-  }
-  .status-tools {
-    margin-left: auto;
   }
   .workspace {
     grid-template-columns: minmax(0, 1fr);

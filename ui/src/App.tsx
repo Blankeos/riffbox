@@ -403,21 +403,11 @@ export function App() {
               <span>Rendering audio…</span>
             </Show>
             <span class="keys-hint">
-              <Show
-                when={note()}
-                fallback={
-                  <>
-                    <kbd>Space</kbd> play <kbd>?</kbd> all shortcuts
-                  </>
-                }
-              >
+              <Show when={note()}>
                 <kbd>←</kbd>
                 <kbd>→</kbd> move <kbd>↑</kbd>
                 <kbd>↓</kbd> pitch <kbd>Tab</kbd> next note <kbd>Del</kbd> delete
               </Show>
-            </span>
-            <span class="path" title={session.songDir()}>
-              {session.songDir()}
             </span>
             <span class="status-tools">
               <button class="icon-btn small" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setModal("keys")}>
