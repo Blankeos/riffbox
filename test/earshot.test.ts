@@ -85,6 +85,24 @@ describe("earshot loudness and levels", () => {
     expect(lr.checks.find((c) => c.id === "loop-seam")?.status).toBe("warn");
   });
 
+  test("silence reports null levels instead of NaN and still formats", () => {
+    const r = analyzeProject(emptyProject("Silent"), () => null);
+    expect([r.peakDbfs, r.rmsDbfs, r.integratedLufs, r.crestDb]).toEqual([null, null, null, null]);
+    expect(JSON.stringify(r)).not.toContain('"balanceDb":null');
+    expect(formatEarshotReport(r)).toContain("Silent");
+    expect(formatEarshotReport(r)).not.toContain("NaN");
+  });
+
+  test("a song's loop seam is measured at the last bar line, not after the release tail", () => {
+    const project = emptyProject("Loop");
+    project.bars = 1;
+    project.master.space = 0;
+    const note = { id: "n", pitch: 48, start: 0, length: 4, velocity: 0.8 };
+    project.tracks.push({ id: "t", name: "Pad", kind: "synth", instrument: "strings", volume: 1, pan: 0, notes: [note] });
+    const { loop } = analyzeProject(project, () => null);
+    expect(loop.endSilenceSec).toBe(0);
+  });
+
   test("WAV roundtrip analysis works on bytes and formatEarshotReport is readable", () => {
     const ch = sine(440, 2, 0.2);
     const wav = encodeWav([ch, ch], SR);

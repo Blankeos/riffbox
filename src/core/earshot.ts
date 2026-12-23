@@ -1,21 +1,19 @@
 /**
- * earshot — the listening half of riffbox.
- *
- * A dependency-free audio critic: loudness (ITU-R BS.1770-style K-weighted LUFS),
- * peaks/clipping, DC, stereo balance/phase, spectral balance, key/tempo estimates,
- * loop seams, and a short checklist of actionable notes. It works on any WAV or on
- * a song/draft through the same deterministic renderer used for exports.
+ * earshot: loudness (BS.1770-style LUFS), peaks, stereo, spectrum, key/tempo
+ * estimates and loop seams for a WAV or a rendered song, plus a checklist.
  */
 
 import { decodeWav } from "./wav.ts";
 import { renderProject } from "./render.ts";
-import { type RiffProject } from "./types.ts";
+import { clamp, noteName, type RiffProject } from "./types.ts";
 
 export interface EarshotOptions {
   /** Target integrated loudness in LUFS (default -14). */
   targetLufs?: number;
   /** Label for the analyzed thing (file name or "song"/draft name). */
   label?: string;
+  /** Where the music loops back to the start; defaults to the end of the audio. */
+  loopEndSec?: number;
 }
 
 export interface EarshotCheck {
@@ -48,18 +46,18 @@ export interface EarshotReport {
   durationSec: number;
   sampleRate: number;
   channels: number;
-  peakDbfs: number;
-  rmsDbfs: number;
+  /** null for silence, here and for every other dB value. */
+  peakDbfs: number | null;
+  rmsDbfs: number | null;
   integratedLufs: number | null;
-  loudnessRangeLu?: number;
   clippedSamples: number;
   dcOffset: { left: number; right: number };
-  crestDb: number;
+  crestDb: number | null;
   stereo: {
     balanceDb: number;
     correlation: number;
-    leftRmsDbfs: number;
-    rightRmsDbfs: number;
+    leftRmsDbfs: number | null;
+    rightRmsDbfs: number | null;
   };
   bands: BandEnergy[];
   key: { name: string; tonic: string; mode: "major" | "minor"; confidence: number } | null;
@@ -83,8 +81,16 @@ function toDb(x: number): number {
 }
 
 function fmtDb(x: number | null | undefined): string {
-  if (x === null || x === undefined || !Number.isFinite(x)) return "-∞";
-  return `${x >= 0 ? "" : ""}${x.toFixed(1)} dB`;
+  return x === null || x === undefined || !Number.isFinite(x) ? "-∞ dB" : `${x.toFixed(1)} dB`;
+}
+
+function round(x: number, digits: number): number {
+  const f = 10 ** digits;
+  return Math.round(x * f) / f;
+}
+
+function roundDb(x: number): number | null {
+  return Number.isFinite(x) ? round(x, 2) : null;
 }
 
 function meanSquare(...channels: Float32Array[]): number {
@@ -244,8 +250,6 @@ const BAND_DEFS: { id: string; name: string; lo: number; hi: number; range: stri
 ];
 
 interface SpectrumResult {
-  power: Float64Array;
-  binHz: number;
   bands: BandEnergy[];
   key: EarshotReport["key"];
 }
@@ -354,7 +358,7 @@ function averageSpectrum(left: Float32Array, right: Float32Array, sr: number): S
       }
     }
     if (best.score > 0.35) {
-      const tonic = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][best.tonic];
+      const tonic = noteName(best.tonic).replace(/-?\d+$/, "");
       key = {
         tonic,
         mode: best.mode,
@@ -364,7 +368,7 @@ function averageSpectrum(left: Float32Array, right: Float32Array, sr: number): S
       };
     }
   }
-  return { power, binHz, bands, key };
+  return { bands, key };
 }
 
 function estimateTempo(left: Float32Array, right: Float32Array, sr: number): EarshotReport["tempo"] {
@@ -419,7 +423,6 @@ function estimateTempo(left: Float32Array, right: Float32Array, sr: number): Ear
     if (denom !== 0) refined = bestLag + (0.5 * (a - c)) / denom;
   }
   const bpm = 60 / (refined * 0.01);
-  // Double-time / half-time sanity: prefer 80–160 when the alternate lag is also strong.
   // Score confidence from peak vs mean of the autocorrelation curve.
   let totalScore = 0;
   let count = 0;
@@ -468,6 +471,7 @@ export function analyzeAudio(
   const channels = opts.channels ?? 2;
   const n = Math.min(left.length, right.length);
   const sr = sampleRate;
+  const loopEnd = Math.min(n, Math.round((opts.loopEndSec ?? n / sr) * sr));
   const targetLufs = opts.targetLufs ?? -14;
   const durationSec = n / sr;
   const peak = Math.max(computePeak(left), computePeak(right));
@@ -498,17 +502,17 @@ export function analyzeAudio(
     sumR += right[i] * right[i];
   }
   const correlation = sumL > 0 && sumR > 0 ? dot / Math.sqrt(sumL * sumR) : 1;
-  const balanceDb = toDb(rmsL) - toDb(rmsR);
+  const balanceDb = rmsL === 0 && rmsR === 0 ? 0 : clamp(toDb(rmsL) - toDb(rmsR), -99, 99);
   const spectrum = averageSpectrum(left, right, sr);
   const tempo = estimateTempo(left, right, sr);
-  const silence = silenceBounds(left, right, sr);
+  const silence = silenceBounds(left.subarray(0, loopEnd), right.subarray(0, loopEnd), sr);
   const stepL = maxStep(left);
   const stepR = maxStep(right);
   const step = stepL.value >= stepR.value ? stepL : stepR;
-  const seamJump = n > 0
-    ? Math.max(Math.abs(left[n - 1] - left[0]), Math.abs(right[n - 1] - right[0]))
+  const seamJump = loopEnd > 0
+    ? Math.max(Math.abs(left[loopEnd - 1] - left[0]), Math.abs(right[loopEnd - 1] - right[0]))
     : 0;
-  const crestDb = peakDbfs - rmsDbfs;
+  const crestDb = rms > 0 ? peakDbfs - rmsDbfs : 0;
 
   const checks: EarshotCheck[] = [];
   const add = (id: string, status: EarshotCheck["status"], title: string, detail: string) =>
@@ -592,20 +596,11 @@ export function analyzeAudio(
   }
 
   // Loop seam / edge silence.
-  const edgeRms = (ch: Float32Array) => {
-    const span = Math.min(n, Math.round(sr * 0.05));
-    let sum = 0;
-    for (let i = 0; i < span; i++) sum += ch[i] * ch[i];
-    return Math.sqrt(sum / Math.max(1, span));
-  };
-  const edgeStartRms = Math.sqrt((edgeRms(left) ** 2 + edgeRms(right) ** 2) / 2);
-  const tailRms = (ch: Float32Array) => {
-    const span = Math.min(n, Math.round(sr * 0.05));
-    let sum = 0;
-    for (let i = n - span; i < n; i++) sum += ch[i] * ch[i];
-    return Math.sqrt(sum / Math.max(1, span));
-  };
-  const edgeEndRms = Math.sqrt((tailRms(left) ** 2 + tailRms(right) ** 2) / 2);
+  const edge = Math.min(loopEnd, Math.round(sr * 0.05));
+  const edgeRms = (from: number) =>
+    Math.sqrt(meanSquare(left.subarray(from, from + edge), right.subarray(from, from + edge)));
+  const edgeStartRms = edgeRms(0);
+  const edgeEndRms = edgeRms(loopEnd - edge);
   const edgeDb = (rms: number) => (rms > 0 ? toDb(rms) : -90);
   const seamDeltaDb = edgeDb(edgeStartRms) - edgeDb(edgeEndRms);
   if (silence.start > 0.25 || silence.end > 0.25) {
@@ -613,7 +608,12 @@ export function analyzeAudio(
       "silence",
       "info",
       "Edge silence",
-      `${silence.start > 0.25 ? `Starts with ${silence.start.toFixed(2)}s of silence. ` : ""}${silence.end > 0.25 ? `Ends with ${silence.end.toFixed(2)}s of silence.` : ""}`.trim(),
+      [
+        silence.start > 0.25 && `Starts with ${silence.start.toFixed(2)}s of silence.`,
+        silence.end > 0.25 && `Ends with ${silence.end.toFixed(2)}s of silence.`,
+      ]
+        .filter(Boolean)
+        .join(" "),
     );
   } else {
     add("silence", "pass", "Edges", "No long silence at the start or end.");
@@ -636,7 +636,6 @@ export function analyzeAudio(
     add("loop-seam", "pass", "Loop seam", "Edges are close enough to loop cleanly.");
   }
 
-  // Tempo sanity when project context exists (checked by caller adding detail).
   const issues = checks.filter((c) => c.status === "warn" || c.status === "fail").map((c) => `${c.title}: ${c.detail}`);
   const failCount = checks.filter((c) => c.status === "fail").length;
   const warnCount = checks.filter((c) => c.status === "warn").length;
@@ -644,31 +643,31 @@ export function analyzeAudio(
 
   return {
     label: opts.label ?? "audio",
-    durationSec: Math.round(durationSec * 1000) / 1000,
+    durationSec: round(durationSec, 3),
     sampleRate: sr,
     channels,
-    peakDbfs: Math.round(peakDbfs * 100) / 100,
-    rmsDbfs: Math.round(rmsDbfs * 100) / 100,
-    integratedLufs: lufs === null ? null : Math.round(lufs * 100) / 100,
+    peakDbfs: roundDb(peakDbfs),
+    rmsDbfs: roundDb(rmsDbfs),
+    integratedLufs: lufs === null ? null : round(lufs, 2),
     clippedSamples: clipped,
-    dcOffset: { left: Math.round(dcL * 10000) / 10000, right: Math.round(dcR * 10000) / 10000 },
-    crestDb: Math.round(crestDb * 100) / 100,
+    dcOffset: { left: round(dcL, 4), right: round(dcR, 4) },
+    crestDb: rms > 0 ? roundDb(crestDb) : null,
     stereo: {
-      balanceDb: Math.round(balanceDb * 100) / 100,
-      correlation: Math.round(correlation * 1000) / 1000,
-      leftRmsDbfs: Math.round(toDb(rmsL) * 100) / 100,
-      rightRmsDbfs: Math.round(toDb(rmsR) * 100) / 100,
+      balanceDb: round(balanceDb, 2),
+      correlation: round(correlation, 3),
+      leftRmsDbfs: roundDb(toDb(rmsL)),
+      rightRmsDbfs: roundDb(toDb(rmsR)),
     },
     bands: spectrum.bands,
     key: spectrum.key,
     tempo,
     loop: {
-      startSilenceSec: Math.round(silence.start * 1000) / 1000,
-      endSilenceSec: Math.round(silence.end * 1000) / 1000,
-      seamDeltaDb: Math.round(seamDeltaDb * 100) / 100,
-      seamJump: Math.round(seamJump * 1000) / 1000,
-      maxStepJump: Math.round(step.value * 1000) / 1000,
-      maxStepJumpAtSec: Math.round((step.index / sr) * 1000) / 1000,
+      startSilenceSec: round(silence.start, 3),
+      endSilenceSec: round(silence.end, 3),
+      seamDeltaDb: round(seamDeltaDb, 2),
+      seamJump: round(seamJump, 3),
+      maxStepJump: round(step.value, 3),
+      maxStepJumpAtSec: round(step.index / sr, 3),
     },
     checks,
     score,
@@ -688,18 +687,20 @@ export function analyzeWavBytes(bytes: Uint8Array, opts: EarshotOptions = {}): E
 export function analyzeProject(
   project: RiffProject,
   loadAudio: (name: string) => Uint8Array | null,
-  opts: EarshotOptions & { label?: string } = {},
+  opts: EarshotOptions = {},
 ): EarshotReport {
   const audio = renderProject(project, { loadAudio });
   const report = analyzeAudio(audio.left, audio.right, audio.sampleRate, {
     ...opts,
     label: opts.label ?? project.name,
+    // The render has a release tail after the last bar; the loop point is the bar line.
+    loopEndSec: audio.durationSec,
   });
   const anySolo = project.tracks.some((t) => t.solo);
   report.stems = project.tracks.map((track) => {
     const audible = !track.mute && (!anySolo || Boolean(track.solo));
     const stem = audio.stems[track.id];
-    const hasAudio = audible && stem && stem.left.length > 0;
+    const hasAudio = stem.left.length > 0;
     const peak = hasAudio ? Math.max(computePeak(stem.left), computePeak(stem.right)) : 0;
     const rms = hasAudio ? Math.sqrt(meanSquare(stem.left, stem.right)) : 0;
     return {
@@ -707,8 +708,8 @@ export function analyzeProject(
       name: track.name,
       kind: track.kind,
       audible,
-      peakDbfs: hasAudio && peak > 0 ? Math.round(toDb(peak) * 100) / 100 : null,
-      rmsDbfs: hasAudio && rms > 0 ? Math.round(toDb(rms) * 100) / 100 : null,
+      peakDbfs: roundDb(toDb(peak)),
+      rmsDbfs: roundDb(toDb(rms)),
       notes: track.notes.length,
     };
   });
@@ -749,7 +750,7 @@ export function formatEarshotReport(report: EarshotReport): string {
   );
   lines.push("");
   lines.push("Levels");
-  lines.push(`  Peak ${fmtDb(report.peakDbfs)}  ·  RMS ${fmtDb(report.rmsDbfs)}  ·  Integrated ${report.integratedLufs === null ? "n/a" : `${report.integratedLufs.toFixed(1)} LUFS`}  ·  Crest ${report.crestDb.toFixed(1)} dB`);
+  lines.push(`  Peak ${fmtDb(report.peakDbfs)}  ·  RMS ${fmtDb(report.rmsDbfs)}  ·  Integrated ${report.integratedLufs === null ? "n/a" : `${report.integratedLufs.toFixed(1)} LUFS`}  ·  Crest ${report.crestDb === null ? "n/a" : fmtDb(report.crestDb)}`);
   lines.push(`  DC offset L ${report.dcOffset.left.toFixed(4)} / R ${report.dcOffset.right.toFixed(4)}  ·  Stereo balance ${report.stereo.balanceDb.toFixed(1)} dB (${report.stereo.correlation.toFixed(2)} corr)`);
   if (report.tempo) lines.push(`  Tempo ~${report.tempo.bpm} BPM (confidence ${report.tempo.confidence})${report.key ? `  ·  Key ~${report.key.name}` : ""}`);
   else if (report.key) lines.push(`  Key ~${report.key.name}`);
@@ -757,7 +758,7 @@ export function formatEarshotReport(report: EarshotReport): string {
   lines.push("Spectrum (% of energy)");
   lines.push("  " + report.bands.map((b) => `${b.name} ${b.percent.toFixed(0)}%`).join(" · "));
   lines.push("");
-  if (report.stems && report.stems.length) {
+  if (report.stems?.length) {
     lines.push("Tracks");
     for (const s of report.stems) {
       lines.push(
@@ -773,6 +774,6 @@ export function formatEarshotReport(report: EarshotReport): string {
     lines.push(`  ${icon(c.status)} ${c.title}: ${c.detail}`);
   }
   lines.push("");
-  lines.push(report.issues.length ? `Fix first: ${report.issues.slice(0, 3).join(" · ")}` : "Clean pass — nothing urgent. Trust your ears, too.");
+  lines.push(report.issues.length ? `Fix first: ${report.issues.slice(0, 3).join(" · ")}` : "Nothing to fix.");
   return lines.join("\n");
 }
